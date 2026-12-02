@@ -20,7 +20,11 @@ async def run_agent(
     max_steps: int = 12,
     log: Callable[[str], None] = print,
     on_tool_error: Callable[[str, str], None] | None = None,
+    on_tool_call: Callable[[Tool, dict[str, Any], str], None] | None = None,
+    usage: dict[str, int] | None = None,
 ) -> str:
+    """Run the tool loop and return the final reply. `on_tool_call(tool, args, result)` sees every call made;
+    `usage` (if given) accumulates prompt_tokens / completion_tokens when the endpoint reports them."""
     by_name = {t.name: t for t in tools}
     schemas = [t.openai_schema() for t in tools]
     base: dict[str, Any] = {"model": model}
@@ -31,7 +35,9 @@ async def run_agent(
         kwargs = dict(base, messages=messages)
         if schemas:
             kwargs["tools"] = schemas
-        msg = (await chat(llm, **kwargs)).choices[0].message
+        resp = await chat(llm, **kwargs)
+        _add_usage(usage, resp)
+        msg = resp.choices[0].message
         if not msg.tool_calls:
             return msg.content or ""
         messages.append({
@@ -56,14 +62,25 @@ async def run_agent(
                     out = await tool.call(args)
                 except Exception as e:  # noqa: BLE001
                     out = f"TOOL ERROR: {type(e).__name__}: {e}"
+            if on_tool_call and tool:
+                on_tool_call(tool, args, out)
             if on_tool_error and tool and out.startswith("TOOL ERROR"):
                 on_tool_error(f"{tool.server}.{tool.tool}", out.removeprefix("TOOL ERROR:").strip())
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": out})
 
     # Out of steps: force a final answer without tools.
     messages.append({"role": "user", "content": "You are out of tool calls. Write your final answer now."})
-    msg = (await chat(llm, **dict(base, messages=messages))).choices[0].message
-    return msg.content or ""
+    resp = await chat(llm, **dict(base, messages=messages))
+    _add_usage(usage, resp)
+    return resp.choices[0].message.content or ""
+
+
+def _add_usage(usage: dict[str, int] | None, resp: Any) -> None:
+    u = getattr(resp, "usage", None)
+    if usage is None or u is None:
+        return
+    for k in ("prompt_tokens", "completion_tokens"):
+        usage[k] = usage.get(k, 0) + int(getattr(u, k, 0) or 0)
 
 
 _NO_TEMPERATURE: set[str] = set()  # models that rejected a custom temperature this run

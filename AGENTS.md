@@ -6,7 +6,8 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - `store.py`: all content and settings in SQLite, `data/paper.db` (stdlib sqlite3, WAL, `schema_migrations` table;
   add schema changes by appending to `MIGRATIONS`). Tables: documents (config YAML text with comments; pages and
   itinerary JSON), sections (front matter JSON + brief), editions, state (generator/scheduler JSON), changesets +
-  changes (history). `open_store(root)` is cached per project and runs the first-run import. Never write content files.
+  changes (history), section_runs (per build and section: health + reuse data), clippings, highlights. Write
+  migrations with `IF NOT EXISTS` so they survive being reordered in a merge. `open_store(root)` is cached per project and runs the first-run import. Never write content files.
 - `backup.py`: first-run import of the old files (config.yaml, sections/, data/editions, data/state, replaying
   data/history.git), seeding from `seed/` on a fresh install, and `export`/`import-files` (plain files, history as
   data/history.jsonl). `GET /api/export` zips an export.
@@ -15,7 +16,7 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - `mcp_hub.py`: connects every `mcp_servers` entry (stdio / streamable HTTP / SSE) in its own task; exposes tools as
   OpenAI function tools named `<server>__<tool>`. A server that fails is recorded in `hub.errors`, never fatal.
   Uses MCP Python SDK **2.x** (`streamable_http_client`, `input_schema`, `is_error`, `structured_content`).
-- `generators/`: zero-token sections in plain Python (`weather`, `phantom`, `sports`, `news`). A module defines
+- `generators/`: zero-token sections in plain Python (`weather`, `phantom`, `sports`, `news`, `clippings`). A module defines
   NAME, DESCRIPTION, DEFAULT_OPTIONS and `async build(ctx) -> list[Card]`; ctx can call MCP tools directly
   (`ctx.tool(...)`), fetch images and keep day-over-day state. User generators go in `<project>/generators/`.
   **Prefer a generator over an AI section whenever the data is structured.**
@@ -38,11 +39,32 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - Scheduler (in `web.py`): `schedule.build` ("06:30", daily) and `schedule.travel_scan` ("sun 18:00") in config.
 - `designer.py`: the section designer (one LLM call): drafts/edits a section from a plain request, or suggests ideas,
   using only real tools/generators. Validated before it reaches the UI.
-- `builtin_tools.py`: keyless tools (weather via Open-Meteo, RSS). Server name `builtin`. Keep this tiny:
+- `builtin_tools.py`: keyless tools (weather via Open-Meteo, RSS, `web_search` via DuckDuckGo's HTML page cached a
+  day in data/cache/search, `fetch_page` readable text via trafilatura). Server name `builtin`. Keep this tiny:
   anything needing an account belongs in an MCP server.
 - `agent.py`: plain tool-calling loop over any OpenAI-compatible `chat.completions` endpoint.
 - `editor.py`: `Newsroom` runs one agent per section (in parallel), then a front-page pass
   (headline, dek, lead card). Agents must reply with `{"cards": [...]}` JSON.
+- `conditions.py`: `days:` (sections and pages: `weekdays` | `weekends` | `[mon, …]`; sections' older `weekdays:`
+  means the same) and sections' `when:` (`trip_within_days`, `meeting_today: {exclude: [...]}`, `weekday`,
+  `day_of_month`, `any`/`all`/`not`), checked before a section runs, so a false condition costs no tokens. Skipped
+  sections leave no trace in the paper, only "[slug] skipped: <reason>" in the build log. Pages can `lead_on:
+  weekends` to move to the front those days; the reporter and front-page prompts say whether it is a weekday or the
+  weekend. `--only` ignores `days:` but still checks `when:`.
+- `reuse.py`: AI sections record their tool calls (name + args) and a hash of each result in `section_runs`. Next
+  build, if the section's config hash is unchanged, the calls are replayed through the hub (no LLM); identical results
+  → the previous cards are reprinted (health status `reused`). Volatile response fields (`generated_at`…) are ignored;
+  add more per section with `reuse_ignore: [key]`. Calls with dates in their args are never replayed on a later day.
+  Off per section with `reuse_if_unchanged: false`, globally with `llm.reuse_if_unchanged: false`, per build with
+  `build --fresh`.
+- `health.py`: `GET /api/health/sections?days=7` summarises `section_runs` (status ok/empty/failed/skipped/reused,
+  cards, seconds, model, tool errors, tokens when the endpoint reports usage) per section, with the source at fault.
+- `markers.py`: every new card gets `Card.status` = `new` | `updated` | `same` against the previous edition's cards
+  under the same section heading (title + text similarity); `""` = not compared (no earlier edition, the lead).
+- `intake.py`: read-later clippings (`POST /api/clippings {url, note}`, or `GET /api/clippings/add?url=&token=` for
+  share-sheet Shortcuts) are fetched at intake (trafilatura text, og:image) and printed by the `clippings` generator;
+  KOReader highlights arrive on a Readwise-compatible `POST /api/v2/highlights` (`Authorization: Token <ADMIN_TOKEN>`),
+  listed at `GET /api/highlights`. `TokenAliases` turns those token forms into a Bearer header before the API auth.
 - `models.py`: `Card` / `Edition`. Renderers only see these.
 - `pipeline.py`: build → save → render → send, shared by the CLI and web. `--only` re-runs sections and merges them into
   today's saved edition, then rewrites the front page.

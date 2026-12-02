@@ -20,6 +20,9 @@ class Card:
     image_caption: str = ""
     link: str = ""
     origin: str = ""  # slug of the section file that produced it
+    # Compared with the previous edition's cards from the same section (see markers.py):
+    # "new" | "updated" | "same", or "" when not compared (first edition, the front-page lead, older editions).
+    status: str = ""
 
     @classmethod
     def from_dict(cls, d: dict[str, Any], section: str | None = None) -> "Card":
@@ -41,6 +44,7 @@ class Card:
             image_caption=str(d.get("image_caption") or ""),
             link=str(d.get("link") or ""),
             origin=str(d.get("origin") or ""),
+            status=str(d.get("status") or ""),
         )
 
 

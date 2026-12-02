@@ -576,6 +576,67 @@ version history.
         Route("/send", post_send, methods=["POST"]),
         Route("/export", get_export, methods=["GET"]),
     ]
+
+    # --- paper engine: section health, read-later clippings, e-reader highlights (Readwise-compatible) ----------
+    from . import intake
+    from .health import section_health
+
+    def paper_today() -> datetime:
+        return datetime.now(ZoneInfo((cfg().get("paper") or {}).get("timezone", "UTC")))
+
+    async def get_section_health(request: Request) -> JSONResponse:
+        try:
+            days = max(1, min(int(request.query_params.get("days", 7)), 365))
+        except ValueError:
+            return JSONResponse({"error": "days must be a number"}, status_code=400)
+        return JSONResponse(await asyncio.to_thread(section_health, db, days, paper_today().date()))
+
+    async def save_clipping(url: str, note: str) -> JSONResponse:
+        try:
+            clip = await intake.add_clipping(db, root, url, note)
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        msg = f"Saved for the next paper: {clip['title'] or clip['url']}"
+        return JSONResponse({**clip, "message": msg + (f" (couldn't read the article: {clip['error']})" if clip["error"] else "")})
+
+    async def post_clipping(request: Request) -> JSONResponse:
+        b = await body(request)
+        return await save_clipping(str(b.get("url") or ""), str(b.get("note") or ""))
+
+    async def get_clipping_add(request: Request) -> JSONResponse:  # for share-sheet Shortcuts: ?url=&note=&token=
+        q = request.query_params
+        return await save_clipping(q.get("url", ""), q.get("note", ""))
+
+    async def get_clippings(request: Request) -> JSONResponse:
+        rows = await asyncio.to_thread(db.list_clippings, request.query_params.get("status") or None)
+        return JSONResponse({"clippings": [intake.clipping_summary(c) for c in rows]})
+
+    async def readwise_auth(_: Request) -> Response:
+        return Response(status_code=204)  # reached only with a valid token (or no ADMIN_TOKEN set)
+
+    async def readwise_highlights(request: Request) -> JSONResponse:
+        b = await body(request)
+        return JSONResponse(await asyncio.to_thread(intake.save_highlights, db, b))
+
+    async def get_highlights(request: Request) -> JSONResponse:
+        q = request.query_params
+        limit = int(q["limit"]) if q.get("limit", "").isdigit() else 200
+        rows = await asyncio.to_thread(db.list_highlights, q.get("book") or None, limit)
+        return JSONResponse({"highlights": rows})
+
+    api += [
+        Route("/health/sections", get_section_health, methods=["GET"]),
+        Route("/clippings", get_clippings, methods=["GET"]),
+        Route("/clippings", post_clipping, methods=["POST"]),
+        Route("/clippings/add", get_clipping_add, methods=["GET"]),
+        Route("/highlights", get_highlights, methods=["GET"]),
+        Route("/v2/auth", readwise_auth, methods=["GET"]),
+        Route("/v2/auth/", readwise_auth, methods=["GET"]),
+        Route("/v2/highlights", readwise_highlights, methods=["POST"]),
+        Route("/v2/highlights/", readwise_highlights, methods=["POST"]),
+    ]
+    # --- end paper engine ------------------------------------------------------------------------------------
+
     ui = Mount("/settings", StaticFiles(directory=DIST, html=True)) if DIST.exists() else Route("/settings/{p:path}", no_ui)
     routes = [
         Mount("/api", routes=api),
@@ -584,7 +645,7 @@ version history.
         ui,
         Mount("/", StaticFiles(directory=out_dir, html=True)),
     ]
-    return Starlette(routes=routes, middleware=[Middleware(AdminAuth)], lifespan=lifespan)
+    return Starlette(routes=routes, middleware=[Middleware(intake.TokenAliases), Middleware(AdminAuth)], lifespan=lifespan)
 
 
 class AdminAuth(BaseHTTPMiddleware):
