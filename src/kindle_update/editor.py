@@ -335,7 +335,7 @@ class Newsroom:
         drafts = json.dumps([{"section": c.section, "title": c.title, "body": c.body[:400], "items": c.items,
                               "priority": c.priority} for c in cards if c.priority <= 2], ensure_ascii=False)
         resp = await chat(
-            self.client,
+            self.client, role="editor",
             model=self.editor_model,
             messages=[{"role": "system", "content": self._fmt(FRONT_SYSTEM)}, {"role": "user", "content": drafts}],
             **({"temperature": self.temperature} if self.temperature is not None else {}),

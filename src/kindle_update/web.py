@@ -107,7 +107,7 @@ def create_app(config_path: str | Path = "config.yaml") -> Starlette:
         llm = c.get("llm") or {}
         client = AsyncOpenAI(base_url=llm.get("base_url") or None, api_key=llm.get("api_key") or "none",
                              timeout=30, max_retries=0)
-        resp = await chat(client, model=model, messages=[{"role": "user", "content": prompt}])
+        resp = await chat(client, role="utility", model=model, messages=[{"role": "user", "content": prompt}])
         return resp.choices[0].message.content or ""
 
     committer = AutoCommitter(history, write_commit_message)
@@ -250,7 +250,7 @@ def create_app(config_path: str | Path = "config.yaml") -> Starlette:
         t0 = time.perf_counter()
         try:
             resp = await chat(
-                client, model=model,
+                client, model=model, fallbacks=False,
                 messages=[{"role": "user", "content": "What's the weather in Paris right now? Use the tool."}],
                 tools=[{"type": "function", "function": {
                     "name": "get_weather", "description": "Current weather for a city.",
@@ -446,7 +446,7 @@ version history.
         steps, writes = [], False
         try:
             for _ in range(12):
-                msg = (await chat(client, model=model, messages=messages, tools=tools)).choices[0].message
+                msg = (await chat(client, role="designer", model=model, messages=messages, tools=tools)).choices[0].message
                 if not msg.tool_calls:
                     return JSONResponse({"reply": msg.content or "", "steps": steps, "changed": writes, "model": model})
                 messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [

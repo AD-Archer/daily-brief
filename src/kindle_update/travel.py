@@ -98,7 +98,7 @@ async def _model_stays(cfg: dict[str, Any], events: list[dict[str, Any]], opts: 
     paper = cfg.get("paper") or {}
     prompt = EXTRACT.format(today=today.isoformat(), owner=paper.get("owner", "the reader"), home=opts["home"],
                             days=days, events="\n".join(rows[:300]))
-    resp = await chat(client, model=model, messages=[{"role": "user", "content": prompt}])
+    resp = await chat(client, role="utility", model=model, messages=[{"role": "user", "content": prompt}])
     data = parse_json(resp.choices[0].message.content or "{}")
     out = []
     for s in data.get("stays", []):
