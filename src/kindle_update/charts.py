@@ -213,7 +213,10 @@ def hbar_chart(rows: Sequence[tuple[str, float, float | None]], *, title: str = 
         if t is not None and t > 0:
             tx = x(float(t))
             d.line([(tx, y + 1), (tx, y + row_h - 1)], fill=INK, width=4)
-        s = fmt_num(round(float(v)), unit) + (f" of {fmt_num(round(float(t)), unit)}" if t else "")
+        def full(n: float) -> str:  # exact whole numbers here: "$1,283", not "$1.3k"
+            return f"${n:,.0f}" if unit == "$" else f"{n:,.0f}{unit}"
+
+        s = full(float(v)) + (f" of {full(float(t))}" if t else "")
         d.text((x(max(float(v), float(t or 0))) + 8, y + 7), s, fill=INK, font=f_val)
     if legend:
         d.text((10, height - 26), legend, fill=DARK, font=font(16))
