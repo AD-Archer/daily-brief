@@ -22,10 +22,45 @@ from .models import Edition
 TEMPLATES = Path(__file__).parent / "templates"
 
 
+# Emoji and pictographic symbols never reach the page (the paper is text and photos only).
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U00002B00-\U00002BFF\uFE0E\uFE0F\u200D\u20E3]")
+# Line starts Markdown would turn into blocks: "#69 Foo" (a heading), "1. ", "- ", "* ", "+ ", "> ".
+_BLOCK_START = re.compile(r"^(\s*)(#|\d+(?=[.)]\s)|[-*+>](?=\s))")
+
+
+def plain(s: str | None) -> str:
+    """Card text with emoji and stray whitespace removed."""
+    return re.sub(r"[ \t]{2,}", " ", _EMOJI.sub("", s or "")).strip()
+
+
+def _demote_headings(text: str) -> str:
+    """Cards have their own titles: "## Heading" in a body becomes a bold line, "#69 Foo" stays literal."""
+    text = re.sub(r"^\s*#{1,6}\s+(.+?)\s*#*\s*$", r"\n**\1**\n", text, flags=re.M)
+    return re.sub(r"^(\s*)#", r"\1\\#", text, flags=re.M)
+
+
+def md_block(s: str | None) -> Markup:
+    html = md.markdown(_demote_headings(plain(s)), extensions=["tables"], output_format="xhtml")
+    html = re.sub(r"<table>", '<div class="table"><table>', html).replace("</table>", "</table></div>")
+    return Markup(html)
+
+
+def md_inline(s: str | None) -> Markup:
+    """One line of Markdown (a list item): emphasis and links only, never a heading, list or quote."""
+    text = plain(s).replace("\n", " ")
+    m = _BLOCK_START.match(text)
+    if m:  # "1. " keeps its number and escapes the dot; "#", "-", "*", "+", ">" are escaped themselves
+        mark = m.group(2)
+        text = m.group(1) + (mark + "\\" if mark.isdigit() else "\\" + mark) + text[m.end():]
+    html = md.markdown(text, output_format="xhtml").strip()
+    return Markup(re.sub(r"^<p>|</p>$", "", html))
+
+
 def _env(owner: str) -> Environment:
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html", "xml"]))
-    env.filters["md"] = lambda s: Markup(md.markdown(s or "", extensions=["tables"], output_format="xhtml"))
-    env.filters["mdinline"] = lambda s: Markup(re.sub(r"^<p>|</p>$", "", md.markdown(s or "", output_format="xhtml").strip()))
+    env.filters["md"] = md_block
+    env.filters["mdinline"] = md_inline
+    env.filters["plain"] = plain
     env.filters["slug"] = slug
     env.globals["page_file"] = page_file
     env.globals["owner"] = owner
