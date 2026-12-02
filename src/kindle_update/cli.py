@@ -8,6 +8,7 @@
   kindle-update send [--date YYYY-MM-DD]             email an edition's EPUB to your Kindle
   kindle-update export DIR                           write all content, settings and history out as plain files
   kindle-update import-files [DIR] [--replace]       load plain files (an export, or the old layout) into the database
+  kindle-update add-recipes [NAME...] [--list]       add ready-made sections (trip briefing, meeting prep, puzzles...)
 
 Everything lives in data/paper.db next to the config path's folder (the project root).
 """
@@ -48,8 +49,14 @@ def main(argv: list[str] | None = None) -> None:
     i = sub.add_parser("import-files", help="load plain files into the database")
     i.add_argument("dir", nargs="?", default=None, help="folder with config.yaml, sections/, data/ (default: project root)")
     i.add_argument("--replace", action="store_true", help="wipe what the database holds first")
+    ar = sub.add_parser("add-recipes", help="add ready-made sections that are missing (never overwrites)")
+    ar.add_argument("names", nargs="*", help="recipe names (default: all)")
+    ar.add_argument("--list", action="store_true", help="list the recipes and whether the paper has them")
     args = p.parse_args(argv)
 
+    if args.cmd == "add-recipes":
+        _add_recipes(Path(args.config).resolve(), args.names, args.list)
+        return
     if args.cmd == "import-files":
         _import_files(Path(args.config).resolve(), args.dir, args.replace)
         return
@@ -94,6 +101,35 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(str(err)) from err
         print(f"Exported {n['items']} items, {n['editions']} editions, {n['state']} state entries and "
               f"{n['history']} history entries to {args.dir}")
+
+
+def _add_recipes(config_path: Path, names: list[str], list_only: bool) -> None:
+    from .history import ContentHistory
+    from .recipes import add_recipes, list_recipes
+    from .settings import SettingsStore
+
+    settings = SettingsStore(config_path.parent, config_path)
+    if list_only:
+        for r in list_recipes(settings.list_sections()):
+            print(f"{'[added] ' if r['added'] else '        '}{r['name']:18} {r['slug']:22} {r['page']:20} "
+                  f"{r['written_by']:12} {r['runs']}")
+        return
+    history = ContentHistory(settings.db)
+    history.ensure()
+    try:
+        result = add_recipes(settings, names or None)
+    except ValueError as err:
+        raise SystemExit(str(err)) from err
+    if result["added"] and history.stage():
+        history.commit("Add recipes: " + ", ".join(result["added"]))
+    for page in result["pages_added"]:
+        print(f"page added: {page}")
+    for slug in result["added"]:
+        print(f"added: {slug}")
+    for line in result["skipped"]:
+        print(f"skipped: {line}")
+    if not result["added"]:
+        print("Nothing to add.")
 
 
 def _import_files(config_path: Path, src: str | None, replace: bool) -> None:

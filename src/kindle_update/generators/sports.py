@@ -21,6 +21,7 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     "teams": [{"league": "nba", "team": "Philadelphia 76ers"}],
     "headlines": 3,  # league headlines per league you follow (0 = none)
     "photos": True,
+    "record_chart": True,  # a small chart of each team's season (games over .500)
 }
 
 LEAGUES = {
@@ -39,6 +40,7 @@ OPTIONS_SCHEMA = [
     {"key": "headlines", "label": "Headlines per league", "type": "number", "min": 0, "max": 10,
      "help": "Top league stories, about your teams first."},
     {"key": "photos", "label": "Photo on the top headline", "type": "bool"},
+    {"key": "record_chart", "label": "Season chart (games over .500)", "type": "bool"},
 ]
 BASE = "https://site.api.espn.com/apis/site/v2/sports"
 
@@ -142,7 +144,47 @@ async def _team_cards(ctx: GeneratorContext, league: str, query: str) -> list[Ca
     # Priority: a game today or a result from last night is front-page material.
     soon = upcoming and datetime.fromisoformat(upcoming[0]["date"].replace("Z", "+00:00")).astimezone(tz).date() == ctx.now.date()
     fresh = done and (ctx.now.date() - datetime.fromisoformat(done[-1]["date"].replace("Z", "+00:00")).astimezone(tz).date()).days <= 1
-    return [Card(section=ctx.section, kind="stat", title=title, body=" ".join(body), priority=1 if (soon or fresh) else 2)]
+    cards = [Card(section=ctx.section, kind="stat", title=title, body=" ".join(body), priority=1 if (soon or fresh) else 2)]
+    if ctx.options.get("record_chart", True):
+        trend = record_trend(done, team["id"])
+        if len(trend) >= 5:
+            cards.append(record_card(ctx, name, trend))
+    return cards
+
+
+def record_trend(done: list[dict[str, Any]], team_id: str) -> list[tuple[str, int]]:
+    """[(date, games over .500 after that game)] for completed games, oldest first. Ties count as neither."""
+    out, diff = [], 0
+    for e in done:
+        c = e["competitions"][0]
+        us = next((x for x in c["competitors"] if x["team"]["id"] == team_id), None)
+        them = next((x for x in c["competitors"] if x["team"]["id"] != team_id), None)
+        if not us or not them:
+            continue
+        if us.get("winner"):
+            diff += 1
+        elif them.get("winner"):
+            diff -= 1
+        out.append((e.get("date", "")[:10], diff))
+    return out
+
+
+def record_card(ctx: GeneratorContext, name: str, trend: list[tuple[str, int]]) -> Card:
+    from .. import charts
+
+    n = len(trend)
+    step = max(1, n // 4)
+    labels = [f"G{i + 1}" if (n - 1 - i) % step == 0 else "" for i in range(n)]
+    img = charts.line_chart([v for _, v in trend], labels, title=f"{name}: games over .500", zero_line=True)
+    last10 = trend[-10:]
+    start = trend[-11][1] if n > 10 else 0
+    w = sum(1 for (_, a), (_, b) in zip([("", start)] + last10[:-1], last10) if b > a)
+    l = sum(1 for (_, a), (_, b) in zip([("", start)] + last10[:-1], last10) if b < a)
+    now = trend[-1][1]
+    where = f"{abs(now)} game{'s' * (abs(now) != 1)} {'over' if now > 0 else 'under'} .500" if now else "at .500"
+    return Card(section=ctx.section, kind="card", priority=3, title=f"{name} season so far",
+                body=f"{where.capitalize()} after {n} games, {w}-{l} in the last {len(last10)}.",
+                image=ctx.images.save(img))
 
 
 async def _headlines(ctx: GeneratorContext, league: str, n: int, team_names: list[str]) -> list[Card]:

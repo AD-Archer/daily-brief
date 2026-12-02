@@ -29,6 +29,7 @@ INSTRUCTIONS = """Tools for a personal daily e-ink newspaper ("the paper").
 The paper has pages (e.g. My Day, Work, The News, Sports); each page holds sections. A section is either a
 GENERATOR (plain Python, zero AI tokens, configured by `options`) or an AI AGENT (a brief in `prompt`, optional
 `instructions`, and the MCP `tools` it may use as "server.tool" names). Prefer generators when one fits.
+Ready-made sections (list_recipes / add_recipe) are the quickest way to add common ones.
 Every change is saved immediately and versioned; list_history / restore_version can undo anything.
 After editing a section, run_sections([slug]) rebuilds just that part of today's paper."""
 
@@ -225,6 +226,31 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
         store.save_section(slug, meta, prompt, None, None, options or {})
         h.on_change()
         return get_section(slug)
+
+    @mcp.tool()
+    def list_recipes() -> list[dict[str, Any]]:
+        """Ready-made sections that can be added in one step (trip briefing, meeting prep, week in numbers, monthly
+        money check, tonight's watch, local events, Sunday week in review, puzzle, comics): name, slug, page, whether
+        it is a generator or an AI agent, when it runs, and whether the paper already has it."""
+        from .recipes import list_recipes as _list
+
+        return _list(store.list_sections())
+
+    @mcp.tool()
+    def add_recipe(names: list[str]) -> dict[str, Any]:
+        """Add ready-made sections by recipe name (see list_recipes), creating their pages if missing. Existing
+        sections are never overwritten: a recipe whose slug is taken, or that was added before, is skipped."""
+        from .recipes import add_recipes
+
+        if not names:
+            raise ToolError("Name at least one recipe (see list_recipes).")
+        try:
+            result = add_recipes(store, names)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        if result["added"]:
+            h.on_change()
+        return result
 
     @mcp.tool()
     def delete_section(slug: str) -> str:

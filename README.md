@@ -232,6 +232,28 @@ when:                     # checked before the section runs; if false it simply 
 
 The build log says why: `[60-trip] skipped: no trip within 7 days`. Combine with `all:`, `any:` and `not:`.
 
+### Ready-made sections
+
+`kindle-update add-recipes` adds any of these that the paper doesn't have yet (pages are created when missing;
+existing sections are never overwritten, so it is safe to run again). `--list` shows them, and names pick some:
+`kindle-update add-recipes puzzle comics`. The Ask chat and MCP clients can do the same with `list_recipes` /
+`add_recipe`.
+
+| Recipe              | Page               | Runs                          | Written by                          |
+|---------------------|--------------------|-------------------------------|-------------------------------------|
+| `trip-briefing`     | My Day             | `when: {trip_within_days: 3}` | `trip` generator                    |
+| `getting-into-town` | My Day             | `when: {trip_within_days: 3}` | small agent (web search)            |
+| `meeting-prep`      | My Day             | `when: {meeting_today: ...}`  | agent (calendar, GitHub, web)       |
+| `week-in-numbers`   | Work               | `days: [mon]`                 | `week` generator, with a chart      |
+| `monthly-money`     | My Day             | `when: {day_of_month: [1]}`   | `money_month` generator, with chart |
+| `tonights-watch`    | Life               | weekends and free evenings    | `watch` generator                   |
+| `local-events`      | Life               | every day                     | `events` generator                  |
+| `week-in-review`    | The Week in Review | `days: [sun]` (page leads)    | agent (past editions, calendar)     |
+| `puzzle`            | Back Page          | every day                     | `puzzle` generator                  |
+| `comics`            | Back Page          | every day                     | `comics` generator                  |
+
+Phantom (review queue over 30 days) and sports (games over .500) also print small greyscale charts.
+
 ### Saving tokens and watching sections
 
 An AI section whose settings haven't changed first replays its last run's tool calls (no model); if every result is
@@ -239,7 +261,8 @@ the same, yesterday's cards are reprinted. `GET /api/health/sections?days=7` sho
 (ok, empty, failed, skipped, reused), card counts, timings, tokens and which source was at fault. Each card also
 carries `status: new | updated | same` compared with the previous edition.
 
-AI sections can search the web without a key: the built-in `web_search` and `fetch_page` tools.
+AI sections can search the web without a key: the built-in `web_search` and `fetch_page` tools. `read_editions`
+gives them past papers and `get_itinerary` the reviewed travel plans.
 
 ### Read later and highlights
 
@@ -255,4 +278,4 @@ AI sections can search the web without a key: the built-in `web_search` and `fet
   text if none is set) and export. Read them back at `GET /api/highlights`.
 
 Commands: `build [--only work,world] [--send] [--fresh]`, `render [--date]` (re-render without AI), `tools`, `serve`, `send`,
-`mcp`, `scan-travel`, `export DIR`, `import-files [DIR] [--replace]`.
+`mcp`, `scan-travel`, `export DIR`, `import-files [DIR] [--replace]`, `add-recipes [NAME...] [--list]`.

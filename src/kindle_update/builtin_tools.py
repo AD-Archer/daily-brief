@@ -197,7 +197,85 @@ async def fetch_page(url: str, max_chars: int = 6000) -> str:
     return f"{title}\n{r.url}\n\n{text}" if title else f"{r.url}\n\n{text}"
 
 
+def _project_root() -> Path:
+    """The paper's project folder (the newsroom sets CACHE_DIR to <root>/data/cache)."""
+    return PROJECT_ROOT or (CACHE_DIR.parent.parent if CACHE_DIR else Path("."))
+
+
+# Set by the newsroom/CLI when known; otherwise derived from CACHE_DIR.
+PROJECT_ROOT: Path | None = None
+
+
+async def get_itinerary() -> str:
+    """Where the reader will be: the reviewed stays (not dismissed), oldest first."""
+    from .itinerary import load
+
+    stays = [s for s in load(_project_root()).get("stays", []) if s.get("status") != "dismissed"]
+    if not stays:
+        return "No trips in the itinerary."
+    return "\n".join(f"- {s.get('place')}: {s.get('from')} to {s.get('to')} ({s.get('status', 'detected')}"
+                     + (f", from: {s['source']}" if s.get("source") else "") + ")" for s in stays)
+
+
+def edition_digest(data: dict[str, Any], max_body: int = 150) -> str:
+    """A compact Markdown digest of one saved edition (headline, then each section's card titles and gist)."""
+    lines = [f"## {data.get('date')}: {data.get('headline', '')}"]
+    if data.get("dek"):
+        lines.append(str(data["dek"]))
+    by_section: dict[str, list[dict[str, Any]]] = {}
+    for c in data.get("cards", []):
+        if c.get("kind") != "lead":
+            by_section.setdefault(str(c.get("section", "")), []).append(c)
+    for name, cards in by_section.items():
+        lines.append(f"### {name}")
+        for c in sorted(cards, key=lambda c: c.get("priority", 2)):
+            text = "\n".join(ln for ln in str(c.get("body") or "").splitlines() if not ln.lstrip().startswith("|"))
+            body = " ".join(re.sub(r"[*#>_`]+", " ", text).split())
+            body = body if len(body) <= max_body else body[:max_body].rsplit(" ", 1)[0] + "…"
+            items = "; ".join(str(i)[:80] for i in (c.get("items") or [])[:3])
+            lines.append(f"- {c.get('title', '')}" + (f": {body}" if body else "") + (f" [{items}]" if items else ""))
+    return "\n".join(lines)
+
+
+async def read_editions(days: int = 7, section: str = "") -> str:
+    from .store import open_store
+
+    days = max(1, min(int(days or 7), 31))
+    store = open_store(_project_root())
+    today = time.strftime("%Y-%m-%d")  # today's edition is the one being written: leave it out
+    eds = sorted((e for e in store.list_editions(limit=days + 1) if e.get("date", "") < today),
+                 key=lambda e: e.get("date", ""))[-days:]
+    if not eds:
+        return "No past editions."
+    want = section.strip().lower()
+    out = []
+    for ed in eds:
+        if want:
+            ed = {**ed, "cards": [c for c in ed.get("cards", []) if want in str(c.get("section", "")).lower()]}
+        out.append(edition_digest(ed))
+    return "\n\n".join(out)
+
+
 BUILTIN_TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "get_itinerary",
+        "description": "The reader's reviewed travel itinerary: each stay's place and dates (YYYY-MM-DD).",
+        "parameters": {"type": "object", "properties": {}},
+        "fn": get_itinerary,
+    },
+    {
+        "name": "read_editions",
+        "description": "Past editions of this paper, newest last: each day's headline and every section's card "
+                       "titles with a short gist. Optionally only sections whose name contains `section`.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "days": {"type": "integer", "default": 7, "maximum": 31, "description": "How many recent editions"},
+                "section": {"type": "string", "default": "", "description": "e.g. 'Phantom' or 'Money'"},
+            },
+        },
+        "fn": read_editions,
+    },
     {
         "name": "get_weather",
         "description": "Current conditions and daily forecast for a place name (e.g. 'Philadelphia, Pennsylvania').",
