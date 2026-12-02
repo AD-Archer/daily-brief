@@ -3,11 +3,11 @@
  * rather than boxes; moss marks actions and the current place; highlighter marks what needs a look.
  */
 :root {
-  --desk: #f2f0eb;
+  --desk: #eeedea;
   --leaf: #ffffff;
-  --well: #f1eee8;
-  --well-hover: #e9e5de;
-  --rule: #e6e1d8;
+  --well: #f2f1ee;
+  --well-hover: #e8e7e3;
+  --rule: #e3e1dc;
   --ink: #2b2723;
   --pencil: #6e665c;
   --moss: #3f6e53;
@@ -47,6 +47,10 @@ input, textarea { caret-color: var(--moss); }
 .mantine-Input-input:focus-visible { outline: none; }
 a { text-underline-offset: 3px; }
 .tnum { font-variant-numeric: tabular-nums; }
+p, .mantine-Text-root, .mantine-InputWrapper-description { text-wrap: pretty; }
+h1, h2, h3, .mantine-Title-root { text-wrap: balance; }
+/* Moss text on the soft moss tint needs the deeper shade to stay above 4.5:1. */
+html:root[data-mantine-color-scheme="light"] { --mantine-color-moss-light-color: var(--mantine-color-moss-8); }
 
 /* Fields: soft wells that wake up on hover and take a moss edge on focus. */
 [data-mantine-color-scheme] .mantine-Input-wrapper[data-variant="default"] {
@@ -64,7 +68,7 @@ a { text-underline-offset: 3px; }
 }
 .mantine-Button-root[data-variant="default"]:not(:disabled):hover,
 .mantine-ActionIcon-root[data-variant="default"]:not(:disabled):hover { background-color: var(--well); }
-.mantine-InputWrapper-description { margin-bottom: 6px; }
+.mantine-InputWrapper-description { margin-bottom: 6px; line-height: 1.45; }
 
 /* ---------- shell ---------- */
 .shell-header { background: var(--desk); border-bottom: 0; }
@@ -91,6 +95,14 @@ a { text-underline-offset: 3px; }
 
 .shell-side { background: var(--desk); border: 0; }
 
+/* Overlays are leaves too: they float above the desk in the writing-surface colour. */
+.mantine-Modal-content, .mantine-Modal-header, .mantine-Drawer-content, .mantine-Drawer-header { background: var(--leaf); }
+.mantine-Menu-dropdown, .mantine-Popover-dropdown, .mantine-Combobox-dropdown, .mantine-Select-dropdown,
+.mantine-MultiSelect-dropdown, .mantine-TagsInput-dropdown {
+  background: var(--leaf); border: 1px solid var(--rule);
+}
+.mantine-Modal-title { font-family: Literata, Georgia, serif; }
+
 /* ---------- the leaf: the one writing surface per screen ---------- */
 .leaf {
   background: var(--leaf); border-radius: 20px; box-shadow: var(--lift); padding: 32px 36px;
@@ -104,7 +116,7 @@ a { text-underline-offset: 3px; }
 
 /* A page heading that sits on the desk, above the leaf. */
 .page-head { margin-bottom: 24px; }
-.page-head p { max-width: 68ch; }
+.page-head p { max-width: 58ch; }
 
 /* Settings-style groups: what it is on the left, the fields on the right. */
 .group { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px 40px; padding: 28px 0; }
@@ -156,7 +168,8 @@ a { text-underline-offset: 3px; }
 }
 .folio-row:hover .folio-menu, .folio-row:focus-within .folio-menu, .folio-menu[data-expanded],
 .folio-head:hover .folio-menu, .folio-head:focus-within .folio-menu { opacity: 1; }
-.folio-row:hover .folio-kind, .folio-row:focus-within .folio-kind { visibility: hidden; }
+.folio-row:hover .folio-kind, .folio-row:focus-within .folio-kind,
+.folio-row:has(.folio-menu[data-expanded]) .folio-kind { visibility: hidden; }
 @media (hover: none) {
   .folio-menu { opacity: 1; }
   .folio-kind { display: none; }
@@ -231,6 +244,8 @@ a { text-underline-offset: 3px; }
 }
 
 /* ---------- History ---------- */
+.mantine-Timeline-root { --tl-color: var(--rule); }
+.mantine-Timeline-itemBullet { border-color: var(--moss); background: var(--leaf); }
 .diff { margin: 0; font: 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 .diff .add { background: rgba(63, 110, 83, 0.14); display: block; }
 .diff .del { background: rgba(176, 58, 46, 0.12); display: block; }
@@ -244,7 +259,7 @@ a { text-underline-offset: 3px; }
 .list-row { background: var(--well); border-radius: 12px; padding: 10px 12px; }
 .list-row .mantine-Input-input { background-color: var(--leaf); }
 
-.measure { max-width: 68ch; }
+.measure { max-width: 58ch; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }

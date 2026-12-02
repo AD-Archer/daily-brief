@@ -2,9 +2,9 @@ import { createTheme, type CSSVariablesResolver, type MantineColorsTuple } from 
 
 /*
  * Warm and quiet: a notebook for one person's e-ink paper.
- *   stone      #F2F0EB / #1D1B19   the desk the pages sit on
+ *   stone      #EEEDEA / #1D1B19   the desk the pages sit on
  *   leaf       #FFFFFF / #262320   the one writing surface per screen
- *   well       #F1EEE8 / #2F2B28   soft fields, no hard boxes
+ *   well       #F2F1EE / #2F2B28   soft fields, no hard boxes
  *   ink        #2B2723 / #ECE7DF   text
  *   pencil     #6E665C / #A9A196   secondary text
  *   moss       #3F6E53 / #9CC2A8   actions, the current place
@@ -79,12 +79,12 @@ export const theme = createTheme({
 export const cssVariablesResolver: CSSVariablesResolver = () => ({
   variables: {},
   light: {
-    "--mantine-color-body": "#f2f0eb",
+    "--mantine-color-body": "#eeedea",
     "--mantine-color-text": "#2b2723",
     "--mantine-color-dimmed": "#6e665c",
     "--mantine-color-placeholder": "#726a60",
-    "--mantine-color-default": "#f1eee8",
-    "--mantine-color-default-hover": "#e9e5de",
+    "--mantine-color-default": "#f2f1ee",
+    "--mantine-color-default-hover": "#e8e7e3",
     "--mantine-color-default-color": "#2b2723",
     "--mantine-color-default-border": "transparent",
     "--mantine-color-anchor": "#3f6e53",
