@@ -23,6 +23,7 @@ from . import itinerary
 from .config import root
 
 LEAD = timedelta(minutes=90)
+CONNECTION = timedelta(hours=12)  # a flight leaving within this long after landing is a connection
 _misses: dict[str, float] = {}  # places that didn't geocode, retried after an hour
 
 
@@ -98,12 +99,19 @@ def plan_from(data: dict[str, Any], home_tz: ZoneInfo, place_tz: dict[str, str] 
     stays = [s for s in data.get("stays", []) if s.get("status") != "dismissed"]
     dismissed = [s.get("source", "") for s in data.get("stays", []) if s.get("status") == "dismissed"]
     deps = []
-    for f in data.get("flights", []) or []:
-        if f.get("summary") and any(src.startswith(f["summary"]) for src in dismissed if src):
+    legs = sorted(((_parse(f.get("dep"), home_tz), _parse(f.get("arr"), home_tz), f.get("summary") or "")
+                   for f in data.get("flights", []) or []), key=lambda x: x[0] or datetime.min.replace(tzinfo=home_tz))
+    prev_arr = None
+    for dep, arr, summary in legs:
+        if not dep:
             continue
-        dep = _parse(f.get("dep"), home_tz)
-        if dep:
-            deps.append(dep)
+        connection = prev_arr is not None and timedelta(0) <= dep - prev_arr < CONNECTION
+        prev_arr = arr or dep
+        if connection:  # you're mid-journey: only the first leg's departure matters
+            continue
+        if summary and any(src.startswith(summary) for src in dismissed if src):
+            continue
+        deps.append(dep)
     for s in stays:
         if s.get("depart"):
             dep = _parse(s["depart"], home_tz)

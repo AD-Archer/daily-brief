@@ -64,6 +64,22 @@ def test_manual_depart_time_on_a_stay():
         datetime(2027, 2, 1, 4, 30, tzinfo=NY)
 
 
+def test_connecting_legs_do_not_count_as_departures():
+    itin = {"stays": [{"place": "Dublin, Ireland", "from": "2026-12-03", "to": "2026-12-09", "status": "confirmed"}],
+            "flights": [
+                {"dep": "2026-12-02T19:30-05:00", "arr": "2026-12-02T21:25-05:00", "summary": "Flight to Washington"},
+                {"dep": "2026-12-02T22:15-05:00", "arr": "2026-12-03T05:20-05:00", "summary": "Flight to Dublin"},
+                {"dep": "2026-12-09T08:35-05:00", "arr": "2026-12-09T16:25-05:00", "summary": "Flight to Newark"},
+                {"dep": "2026-12-09T21:55-05:00", "arr": "2026-12-09T23:15-05:00", "summary": "Flight to Burlington"},
+            ]}
+    p = plan_from(itin, NY, {"Dublin, Ireland": "Europe/Dublin"})
+    assert [d.isoformat() for d in p.departures] == ["2026-12-02T19:30:00-05:00", "2026-12-09T08:35:00-05:00"]
+    s = parse("every day 6:30")
+    # Dec 10 is a normal morning at home, not 90 minutes before the Newark connection
+    assert next_run(s, datetime(2026, 12, 9, 23, 30, tzinfo=NY), p.tz_for, p.adjust_build) == \
+        datetime(2026, 12, 10, 6, 30, tzinfo=NY)
+
+
 def test_first_day_of_a_stay_without_flight_times_uses_where_you_wake_up():
     itin = {"stays": [{"place": "Lisbon, Portugal", "from": "2027-02-01", "to": "2027-02-05", "status": "confirmed"}]}
     p = plan_from(itin, NY, {"Lisbon, Portugal": "Europe/Lisbon"})

@@ -626,7 +626,8 @@ version history.
         if name not in jobs.specs:
             return JSONResponse({"error": f"No job called {name}."}, status_code=404)
         try:
-            return JSONResponse({"ok": True, **await jobs.preview(name, str(b.get("schedule") or ""))})
+            count = max(1, min(int(b["count"]), 60)) if str(b.get("count", "")).isdigit() else 5
+            return JSONResponse({"ok": True, **await jobs.preview(name, str(b.get("schedule") or ""), count)})
         except ScheduleError as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
 
