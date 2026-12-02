@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import yaml from "js-yaml";
 import {
-  Accordion, ActionIcon, Alert, AppShell, Badge, Box, Button, Checkbox, Chip, Divider, Group, Loader, Menu, Modal, NavLink,
-  NumberInput, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, Title,
-  Tooltip, Paper as Sheet,
+  Accordion, ActionIcon, AppShell, Badge, Box, Button, Checkbox, Chip, Divider, Drawer, Group, Input, Loader, Menu, Modal,
+  NavLink, NumberInput, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, Title,
+  Tooltip,
 } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import {
   IconCopy, IconDots, IconFileText, IconHistory, IconPencil, IconPlayerPlay, IconPlus, IconSettings, IconTrash,
-  IconArrowsMove, IconEye, IconEyeOff, IconWand, IconArrowUp, IconArrowDown,
+  IconArrowsMove, IconEye, IconEyeOff, IconWand, IconArrowUp, IconArrowDown, IconDeviceTablet, IconX,
 } from "@tabler/icons-react";
 import { api, slugify, type DesignerDraft, type EditionInfo, type Idea, type PaperPage, type Section, type SectionMeta } from "../api";
-import type { BuildApi, Shared } from "../App";
+import type { BuildApi, ProofApi, Shared } from "../App";
 import { ModelSelect } from "../ui/ModelSelect";
 import { ToolsBySource } from "../ui/ToolsBySource";
 import { OptionsForm } from "../ui/OptionsForm";
@@ -33,8 +34,11 @@ const parseYaml = (t: string) => {
   }
 };
 
-export default function PaperView({ build, shared, previewKey, editions, openHistory, selected, onSelect }: {
+export default function PaperView({ build, shared, previewKey, editions, proof, navTop, closeNav, openHistory, selected, onSelect }: {
   build: BuildApi;
+  proof: ProofApi;
+  navTop: ReactNode;
+  closeNav: () => void;
   shared: Shared;
   previewKey: number;
   editions: EditionInfo[];
@@ -191,76 +195,96 @@ export default function PaperView({ build, shared, previewKey, editions, openHis
   const defaults = useMemo(() => (gen ? parseYaml(gen.default_options_yaml) : {}), [gen]);
   const pageModel = shared.pages.find((x) => x.id === (form?.meta.page || firstPage))?.model;
 
+  const wide = useMediaQuery("(min-width: 75em)", true);
+  const [proofDrawer, setProofDrawer] = useState(false);
+  const pick = (s: Section) => {
+    if (form?.original !== s.slug && okToLeave()) setForm({ ...s, original: s.slug });
+    closeNav();
+  };
+  const kindOf = (s: Section) => (s.meta.generator ? "No AI"
+    : s.meta.weekdays?.length ? `AI, ${s.meta.weekdays.map((d) => d[0].toUpperCase() + d.slice(1)).join(" ")}` : "AI");
+  const proofShown = wide ? proof.shown : proofDrawer;
+  const toggleProof = () => (wide ? proof.toggle() : setProofDrawer((o) => !o));
+
   return (
     <>
       {/* ---------------- folio: the paper's pages and sections, in reading order ---------------- */}
-      <AppShell.Navbar style={{ background: "var(--paper)", borderColor: "var(--rule)" }}>
-        <AppShell.Section p="md" pb="xs">
-          <Stack gap={6}>
-            <Button fullWidth leftSection={<IconWand size={15} />} onClick={() => okToLeave() && setDesigner("new")}>Design a section with AI</Button>
-            <Button fullWidth size="xs" variant="subtle" color="graphite" leftSection={<IconPlus size={14} />} onClick={() => newBlank()}>Start from a blank section</Button>
+      <AppShell.Navbar className="shell-side">
+        <AppShell.Section hiddenFrom="md" px="md" pt="md">
+          {navTop}
+          <Divider mt="md" color="var(--rule)" />
+        </AppShell.Section>
+        <AppShell.Section px="md" pt="md" pb="xs">
+          <Stack gap={2}>
+            <Button fullWidth variant="light" justify="flex-start" leftSection={<IconWand size={16} />}
+                    onClick={() => okToLeave() && (setDesigner("new"), closeNav())}>Design a section with AI</Button>
+            <Button fullWidth variant="subtle" color="pencil" justify="flex-start" leftSection={<IconPlus size={16} />}
+                    onClick={() => (newBlank(), closeNav())}>Start from a blank section</Button>
           </Stack>
         </AppShell.Section>
-        <AppShell.Section grow component={ScrollArea} px="xs" pb="md">
+        <AppShell.Section grow component={ScrollArea} px="md" pb="md">
           {shared.pages.map((p, pi) => (
-            <Box key={p.id} mt="sm">
-              <Group justify="space-between" px="xs" py={4} wrap="nowrap" style={{ borderBottom: "1px solid var(--rule)" }}>
+            <Box key={p.id} mt="md" component="section" aria-label={p.title}>
+              <Group className="folio-row folio-head" justify="space-between" wrap="nowrap" gap="xs">
                 <Text className="folio-page" truncate>{p.title}</Text>
-                <Group gap={4} wrap="nowrap">
-                  {p.model && <Tooltip label={`AI sections here use ${p.model}`}><Badge size="xs" color="graphite" variant="outline" tt="none">own model</Badge></Tooltip>}
-                  <Menu position="bottom-end" withinPortal>
-                    <Menu.Target><ActionIcon variant="subtle" color="graphite" size="sm" aria-label={`${p.title} page actions`}><IconDots size={16} /></ActionIcon></Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item leftSection={<IconSettings size={14} />} onClick={() => setPageDialog(p)}>Page settings</Menu.Item>
-                      <Menu.Item leftSection={<IconPlus size={14} />} onClick={() => newBlank(p.id)}>Add a section here</Menu.Item>
-                      <Menu.Item leftSection={<IconArrowUp size={14} />} disabled={pi === 0} onClick={() => movePage(p, -1)}>Move page up</Menu.Item>
-                      <Menu.Item leftSection={<IconArrowDown size={14} />} disabled={pi === shared.pages.length - 1} onClick={() => movePage(p, 1)}>Move page down</Menu.Item>
-                      <Menu.Divider />
-                      <Menu.Item color="proof" leftSection={<IconTrash size={14} />} disabled={shared.pages.length <= 1} onClick={() => deletePage(p)}>Delete page</Menu.Item>
-                    </Menu.Dropdown>
-                  </Menu>
-                </Group>
+                {p.model && <Tooltip label={`AI sections here use ${p.model}`}><span className="folio-kind" style={{ marginRight: 30 }}>Own model</span></Tooltip>}
+                <Menu position="bottom-end" withinPortal>
+                  <Menu.Target>
+                    <ActionIcon className="folio-menu" variant="subtle" color="pencil" size="md" aria-label={`${p.title} page actions`}><IconDots size={16} /></ActionIcon>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item leftSection={<IconSettings size={14} />} onClick={() => setPageDialog(p)}>Page settings</Menu.Item>
+                    <Menu.Item leftSection={<IconPlus size={14} />} onClick={() => (newBlank(p.id), closeNav())}>Add a section here</Menu.Item>
+                    <Menu.Item leftSection={<IconArrowUp size={14} />} disabled={pi === 0} onClick={() => movePage(p, -1)}>Move page up</Menu.Item>
+                    <Menu.Item leftSection={<IconArrowDown size={14} />} disabled={pi === shared.pages.length - 1} onClick={() => movePage(p, 1)}>Move page down</Menu.Item>
+                    <Menu.Divider />
+                    <Menu.Item color="proof" leftSection={<IconTrash size={14} />} disabled={shared.pages.length <= 1} onClick={() => deletePage(p)}>Delete page</Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
               </Group>
-              {sections.filter((s) => pageOf(s) === p.id).map((s) => (
-                <Group key={s.slug} gap={0} wrap="nowrap" className="folio-row">
-                  <NavLink
-                    className="folio-item"
-                    active={form?.original === s.slug}
-                    variant="subtle"
-                    color="ink"
-                    data-off={s.meta.enabled === false || undefined}
-                    label={s.meta.title || s.slug}
-                    description={s.meta.generator ? "No AI" : s.meta.weekdays?.length ? `AI, ${s.meta.weekdays.join(" ")}` : "AI"}
-                    onClick={() => form?.original !== s.slug && okToLeave() && setForm({ ...s, original: s.slug })}
-                    styles={{ label: { fontWeight: 500 }, description: { fontSize: 11 } }}
-                  />
-                  <Menu position="bottom-end" withinPortal>
-                    <Menu.Target><ActionIcon variant="subtle" color="graphite" size="sm" mr={4} aria-label={`${s.meta.title} actions`}><IconDots size={15} /></ActionIcon></Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setRenaming(s)}>Rename</Menu.Item>
-                      <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplicate(s)}>Duplicate</Menu.Item>
-                      <Menu.Item leftSection={<IconHistory size={14} />} onClick={() => openHistory(`sections/${s.slug}.md`)}>History</Menu.Item>
-                      <Menu.Label>Move to</Menu.Label>
-                      {shared.pages.filter((x) => x.id !== pageOf(s)).map((x) => (
-                        <Menu.Item key={x.id} leftSection={<IconArrowsMove size={14} />} onClick={() => patch(s, { page: x.id })}>{x.title}</Menu.Item>
-                      ))}
-                      <Menu.Divider />
-                      <Menu.Item leftSection={s.meta.enabled === false ? <IconEye size={14} /> : <IconEyeOff size={14} />}
-                                 onClick={() => patch(s, { enabled: s.meta.enabled === false ? undefined : false })}>
-                        {s.meta.enabled === false ? "Turn on" : "Turn off"}
-                      </Menu.Item>
-                      <Menu.Divider />
-                      <Menu.Item color="proof" leftSection={<IconTrash size={14} />} onClick={() => remove(s)}>Delete</Menu.Item>
-                    </Menu.Dropdown>
-                  </Menu>
-                </Group>
-              ))}
-              {form && !form.original && (form.meta.page || firstPage) === p.id && (
-                <NavLink className="folio-item needs-review" active variant="subtle" color="ink" label={form.meta.title || "New section"} description="Not saved yet" />
-              )}
+              <Stack gap={1} mt={2}>
+                {sections.filter((s) => pageOf(s) === p.id).map((s) => (
+                  <div key={s.slug} className="folio-row">
+                    <NavLink
+                      className="folio-item"
+                      active={form?.original === s.slug}
+                      variant="subtle"
+                      data-off={s.meta.enabled === false || undefined}
+                      label={s.meta.title || s.slug}
+                      rightSection={<span className="folio-kind">{kindOf(s)}</span>}
+                      onClick={() => pick(s)}
+                    />
+                    <Menu position="bottom-end" withinPortal>
+                      <Menu.Target>
+                        <ActionIcon className="folio-menu" variant="subtle" color="pencil" size="md" aria-label={`${s.meta.title || s.slug} actions`}><IconDots size={16} /></ActionIcon>
+                      </Menu.Target>
+                      <Menu.Dropdown>
+                        <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setRenaming(s)}>Rename</Menu.Item>
+                        <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplicate(s)}>Duplicate</Menu.Item>
+                        <Menu.Item leftSection={<IconHistory size={14} />} onClick={() => openHistory(`sections/${s.slug}.md`)}>History</Menu.Item>
+                        <Menu.Label>Move to</Menu.Label>
+                        {shared.pages.filter((x) => x.id !== pageOf(s)).map((x) => (
+                          <Menu.Item key={x.id} leftSection={<IconArrowsMove size={14} />} onClick={() => patch(s, { page: x.id })}>{x.title}</Menu.Item>
+                        ))}
+                        <Menu.Divider />
+                        <Menu.Item leftSection={s.meta.enabled === false ? <IconEye size={14} /> : <IconEyeOff size={14} />}
+                                   onClick={() => patch(s, { enabled: s.meta.enabled === false ? undefined : false })}>
+                          {s.meta.enabled === false ? "Turn on" : "Turn off"}
+                        </Menu.Item>
+                        <Menu.Divider />
+                        <Menu.Item color="proof" leftSection={<IconTrash size={14} />} onClick={() => remove(s)}>Delete</Menu.Item>
+                      </Menu.Dropdown>
+                    </Menu>
+                  </div>
+                ))}
+                {form && !form.original && (form.meta.page || firstPage) === p.id && (
+                  <NavLink className="folio-item needs-review" active variant="subtle" label={form.meta.title || "New section"}
+                           rightSection={<span className="folio-kind">Not saved yet</span>} />
+                )}
+              </Stack>
             </Box>
           ))}
-          <Button variant="subtle" color="graphite" size="xs" fullWidth mt="md" leftSection={<IconPlus size={14} />} onClick={() => setPageDialog("new")}>
+          <Button variant="subtle" color="pencil" size="sm" justify="flex-start" fullWidth mt="lg" leftSection={<IconPlus size={15} />} onClick={() => setPageDialog("new")}>
             Add a page
           </Button>
         </AppShell.Section>
@@ -269,28 +293,36 @@ export default function PaperView({ build, shared, previewKey, editions, openHis
       {/* ---------------- the section ---------------- */}
       <AppShell.Main>
         {!form ? (
-          <Stack align="flex-start" maw={520} mt="xl">
-            <Title order={2}>Your paper has no sections yet</Title>
-            <Text c="dimmed">Describe one and let the designer build it, or start from a blank section.</Text>
-            <Group><Button leftSection={<IconWand size={16} />} onClick={() => setDesigner("new")}>Design with AI</Button>
-              <Button variant="default" onClick={() => newBlank()}>Blank section</Button></Group>
-          </Stack>
+          <div className="leaf" style={{ maxWidth: 620 }}>
+            <Stack align="flex-start">
+              <Title order={2}>Your paper has no sections yet</Title>
+              <Text c="dimmed">Describe one and let the designer build it, or start from a blank section.</Text>
+              <Group><Button leftSection={<IconWand size={16} />} onClick={() => setDesigner("new")}>Design with AI</Button>
+                <Button variant="default" onClick={() => newBlank()}>Blank section</Button></Group>
+            </Stack>
+          </div>
         ) : (
-          <Stack gap="lg" maw={820}>
-            <Group justify="space-between" align="flex-start" wrap="nowrap">
+          <div className="leaf" style={{ maxWidth: 880 }}>
+          <Stack gap="xl">
+            <Group justify="space-between" align="flex-start" gap="sm" wrap="wrap">
               <TextInput
-                variant="unstyled" aria-label="Section title" value={form.meta.title ?? ""} placeholder="Section title"
+                className="title-input" variant="unstyled" aria-label="Section title" value={form.meta.title ?? ""} placeholder="Section title"
                 onChange={(e) => setMeta({ title: e.currentTarget.value })}
-                styles={{ input: { fontFamily: "Literata, Georgia, serif", fontSize: 30, fontWeight: 600, height: "auto", lineHeight: 1.2 } }}
-                style={{ flex: 1 }}
+                style={{ flex: "1 1 260px" }}
               />
-              <Group gap="xs" wrap="nowrap" mt={6}>
-                <Text size="xs" c={saveState === "error" ? "proof.6" : "dimmed"} aria-live="polite" miw={64} ta="right">
+              <Group gap={6} wrap="wrap" mt={2}>
+                <Text size="sm" c={saveState === "error" ? "proof" : "dimmed"} aria-live="polite" miw={{ base: 0, sm: 60 }} ta="right" mr={4}>
                   {form.draftNote ? "Draft" : saveState === "saving" || dirty ? "Saving" : saveState === "error" ? "Not saved" : form.original ? "Saved" : ""}
                 </Text>
-                <Tooltip label="Describe a change and let AI make it"><ActionIcon variant="default" size="lg" aria-label="Edit with AI" onClick={() => setDesigner("edit")}><IconWand size={17} /></ActionIcon></Tooltip>
-                {form.original && <Tooltip label="Earlier versions"><ActionIcon variant="default" size="lg" aria-label="History" onClick={() => openHistory(`sections/${form.original}.md`)}><IconHistory size={17} /></ActionIcon></Tooltip>}
-                <Button leftSection={runningThis ? <Loader size={14} color="white" /> : <IconPlayerPlay size={15} />} disabled={running || !!form.draftNote}
+                <Tooltip label="Describe a change and let AI make it"><ActionIcon variant="subtle" color="pencil" size="lg" aria-label="Edit with AI" onClick={() => setDesigner("edit")}><IconWand size={18} /></ActionIcon></Tooltip>
+                {form.original && <Tooltip label="Earlier versions"><ActionIcon variant="subtle" color="pencil" size="lg" aria-label="History" onClick={() => openHistory(`sections/${form.original}.md`)}><IconHistory size={18} /></ActionIcon></Tooltip>}
+                <Tooltip label={proofShown ? "Hide the proof" : "Show the proof"}>
+                  <ActionIcon variant={proofShown ? "light" : "subtle"} color={proofShown ? undefined : "pencil"} size="lg" aria-pressed={proofShown}
+                              aria-label={proofShown ? "Hide the proof" : "Show the proof"} onClick={toggleProof}>
+                    <IconDeviceTablet size={18} />
+                  </ActionIcon>
+                </Tooltip>
+                <Button variant="light" ml={4} leftSection={runningThis ? <Loader size={14} /> : <IconPlayerPlay size={15} />} disabled={running || !!form.draftNote}
                         onClick={async () => { if (dirty && !(await save(form))) return; build.start([form.slug]).catch((e) => notifications.show({ color: "proof", message: String(e) })); }}>
                   {runningThis ? "Running" : "Run section"}
                 </Button>
@@ -298,21 +330,21 @@ export default function PaperView({ build, shared, previewKey, editions, openHis
             </Group>
 
             {form.draftNote && (
-              <Alert className="needs-review" color="highlighter" variant="light" radius="sm" styles={{ message: { color: "var(--ink)" } }}
-                     title={form.original ? "AI's proposed change" : "AI's draft"}>
+              <div className="draft-note" role="status">
                 <Stack gap="xs">
+                  <Text fw={600}>{form.original ? "AI's proposed change" : "AI's draft"}</Text>
                   <Text size="sm">{form.draftNote.explanation}</Text>
-                  {form.draftNote.warnings.map((w) => <Text key={w} size="sm" c="proof.7">{w}</Text>)}
+                  {form.draftNote.warnings.map((w) => <Text key={w} size="sm" c="proof">{w}</Text>)}
                   {form.newPage && <Text size="sm">Keeping it also adds the page “{form.newPage.title}”.</Text>}
-                  <Group gap="xs">
-                    <Button size="xs" onClick={() => save({ ...form, draftNote: undefined })}>Keep</Button>
-                    <Button size="xs" variant="default" onClick={() => load(form.original)}>Discard</Button>
+                  <Group gap="xs" mt={4}>
+                    <Button size="sm" onClick={() => save({ ...form, draftNote: undefined })}>Keep</Button>
+                    <Button size="sm" variant="subtle" color="pencil" onClick={() => load(form.original)}>Discard</Button>
                   </Group>
                 </Stack>
-              </Alert>
+              </div>
             )}
 
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
               <Select label="Page" allowDeselect={false} value={form.meta.page || firstPage}
                       data={pagesForSelect.map((p) => ({ value: p.id, label: p.title }))} onChange={(v) => v && setMeta({ page: v })} />
               <Select
@@ -328,34 +360,33 @@ export default function PaperView({ build, shared, previewKey, editions, openHis
             </SimpleGrid>
 
             {gen ? (
-              <>
+              <Stack gap="lg">
                 <Text size="sm" c="dimmed" className="measure">{gen.description}</Text>
                 <OptionsForm schema={gen.schema} value={form.options ?? {}} defaults={defaults}
                              onChange={(options) => setForm({ ...form, options })}
                              servers={Object.keys(shared.catalog).filter((x) => x !== "builtin")} />
-              </>
+              </Stack>
             ) : (
               <>
-                <Textarea label="What to cover" description="The reporter's brief: what to look up, what matters, what to skip."
+                <Textarea className="brief" label="What to cover" description="The reporter's brief: what to look up, what matters, what to skip."
                           autosize minRows={5} maxRows={20} value={form.prompt}
-                          onChange={(e) => setForm({ ...form, prompt: e.currentTarget.value })}
-                          styles={{ input: { fontFamily: "Literata, Georgia, serif", fontSize: 15, lineHeight: 1.6 } }} />
+                          onChange={(e) => setForm({ ...form, prompt: e.currentTarget.value })} />
                 <Textarea label="Instructions for this section" description="Tone, length and priorities for this section only. They win over the paper-wide instructions."
                           autosize minRows={2} maxRows={8} placeholder="Only the three things I must act on. Skip anything automated."
                           value={form.meta.instructions ?? ""} onChange={(e) => setMeta({ instructions: e.currentTarget.value || undefined })} />
-                <Box>
-                  <Text fw={500} size="sm">Sources and tools</Text>
-                  <Text size="xs" c="dimmed" mb={8}>Tick a source to use it. Pick tools from its list to limit the section to those; leave it empty for all.</Text>
-                  <ToolsBySource catalog={shared.catalog} loading={shared.catalogLoading} servers={form.meta.servers}
-                                 tools={form.meta.tools} onChange={({ servers, tools }) => setMeta({ servers, tools })} />
-                </Box>
+                <Input.Wrapper label="Sources and tools" description="Tick a source to use it. Pick tools from its list to limit the section to those; leave it empty for all.">
+                  <Box mt={6}>
+                    <ToolsBySource catalog={shared.catalog} loading={shared.catalogLoading} servers={form.meta.servers}
+                                   tools={form.meta.tools} onChange={({ servers, tools }) => setMeta({ servers, tools })} />
+                  </Box>
+                </Input.Wrapper>
                 <ModelSelect
                   label="Model" description="Which model writes this section."
                   value={form.meta.model ?? ""} onChange={(id) => setMeta({ model: id || undefined })}
                   models={shared.models} tests={shared.tests} testing={shared.testing} onTest={shared.testModel}
                   defaultLabel={`${pageModel ? "Same as its page" : "Same as reporters"} (${pageModel || shared.roleModel("reporter") || "not set"})`}
                 />
-                <SimpleGrid cols={{ base: 1, xs: 3 }}>
+                <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="lg">
                   <NumberInput label="Cards at most" min={1} max={12} placeholder="4" value={form.meta.max_cards ?? ""} onChange={(v) => setMeta({ max_cards: v === "" ? undefined : Number(v) })} />
                   <NumberInput label="Photos at most" min={0} max={6} placeholder="2" value={form.meta.max_images ?? ""} onChange={(v) => setMeta({ max_images: v === "" ? undefined : Number(v) })} />
                   <NumberInput label="Research steps at most" min={1} max={40} placeholder="12" value={form.meta.max_steps ?? ""} onChange={(v) => setMeta({ max_steps: v === "" ? undefined : Number(v) })} />
@@ -363,23 +394,22 @@ export default function PaperView({ build, shared, previewKey, editions, openHis
               </>
             )}
 
-            <Divider color="var(--rule)" />
-            <Group justify="space-between" align="flex-end">
+            <Group justify="space-between" align="flex-end" gap="lg" pt="lg" style={{ borderTop: "1px solid var(--rule)" }}>
               <Box>
-                <Text fw={500} size="sm" mb={6}>Runs on</Text>
+                <Text fw={500} size="sm" mb={8}>Runs on</Text>
                 <Chip.Group multiple value={form.meta.weekdays ?? []} onChange={(v) => setMeta({ weekdays: v.length ? v : undefined })}>
-                  <Group gap={6}>{WEEKDAYS.map(([v, l]) => <Chip key={v} value={v} size="xs" variant="outline">{l}</Chip>)}</Group>
+                  <Group gap={6}>{WEEKDAYS.map(([v, l]) => <Chip key={v} value={v} size="sm" variant="light">{l}</Chip>)}</Group>
                 </Chip.Group>
-                <Text size="xs" c="dimmed" mt={4}>None picked means every day.</Text>
+                <Text size="xs" c="dimmed" mt={6}>None picked means every day.</Text>
               </Box>
               <Switch label={form.meta.enabled === false ? "Off" : "In the paper"} checked={form.meta.enabled !== false}
                       onChange={(e) => setMeta({ enabled: e.currentTarget.checked ? undefined : false })} />
             </Group>
-            <Accordion variant="default" chevronPosition="left">
+            <Accordion variant="filled" chevronPosition="left">
               <Accordion.Item value="adv">
                 <Accordion.Control><Text size="sm" c="dimmed">Position and file</Text></Accordion.Control>
                 <Accordion.Panel>
-                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
                     <NumberInput label="Position on its page" description="Lower comes first." value={form.meta.order ?? ""} onChange={(v) => setMeta({ order: v === "" ? undefined : Number(v) })} />
                     <TextInput label="File" leftSection={<IconFileText size={14} />} description={`sections/${form.slug}.md`} value={form.slug}
                                onChange={(e) => setForm({ ...form, slug: e.currentTarget.value.toLowerCase().replace(/[^a-z0-9_-]/g, "-") })} />
@@ -388,13 +418,17 @@ export default function PaperView({ build, shared, previewKey, editions, openHis
               </Accordion.Item>
             </Accordion>
           </Stack>
+          </div>
         )}
       </AppShell.Main>
 
       {/* ---------------- the proof ---------------- */}
-      <AppShell.Aside p="md" style={{ background: "var(--paper)", borderColor: "var(--rule)" }}>
-        <Proof latest={latest} previewKey={previewKey} anchor={anchor} build={build} />
+      <AppShell.Aside className="shell-side" p="md" pt="xl">
+        <Proof latest={latest} previewKey={previewKey} anchor={anchor} build={build} onHide={proof.toggle} />
       </AppShell.Aside>
+      <Drawer opened={!wide && proofDrawer} onClose={() => setProofDrawer(false)} position="right" size={460} title={<Text fw={600}>Proof</Text>}>
+        <Proof latest={latest} previewKey={previewKey} anchor={anchor} build={build} />
+      </Drawer>
 
       <DesignerModal mode={designer} form={form} onClose={() => setDesigner(null)} onDraft={applyDraft} onAddMany={addMany} />
       <PageModal page={pageDialog} shared={shared} onClose={() => setPageDialog(null)} />
@@ -403,26 +437,36 @@ export default function PaperView({ build, shared, previewKey, editions, openHis
   );
 }
 
-function Proof({ latest, previewKey, anchor, build }: { latest?: string; previewKey: number; anchor: string; build: BuildApi }) {
+function Proof({ latest, previewKey, anchor, build, onHide }: { latest?: string; previewKey: number; anchor: string; build: BuildApi; onHide?: () => void }) {
   const [mode, setMode] = useState<"kindle" | "web">("kindle");
   const st = build.state;
   return (
-    <Stack gap="sm" h="100%">
-      <Group justify="space-between">
-        <Text fw={600} size="sm">Proof{latest ? `, ${new Date(latest + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}` : ""}</Text>
-        <SegmentedControl size="xs" value={mode} onChange={(v) => setMode(v as "kindle" | "web")}
-                          data={[{ value: "kindle", label: "E-reader" }, { value: "web", label: "Web" }]} />
+    <Stack gap="md" h="100%">
+      <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Box style={{ minWidth: 0 }}>
+          {onHide && <Text className="folio-page">Proof</Text>}
+          {latest && <Text size="xs" c="dimmed" truncate>{new Date(latest + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</Text>}
+        </Box>
+        <Group gap={4} wrap="nowrap">
+          <SegmentedControl size="xs" value={mode} onChange={(v) => setMode(v as "kindle" | "web")}
+                            data={[{ value: "kindle", label: "E-reader" }, { value: "web", label: "Web" }]} />
+          {onHide && (
+            <Tooltip label="Hide the proof">
+              <ActionIcon variant="subtle" color="pencil" aria-label="Hide the proof" onClick={onHide}><IconX size={16} /></ActionIcon>
+            </Tooltip>
+          )}
+        </Group>
       </Group>
       {st?.only && (st.running || st.log.length > 0) && (
-        <Sheet withBorder p="xs" radius="sm" mah={150} style={{ overflow: "auto" }}>
+        <Box className="well" p="sm" mah={150} style={{ overflow: "auto" }}>
           <Text size="xs" ff="monospace" style={{ whiteSpace: "pre-wrap" }}>{st.log.slice(-8).join("\n") || "Starting"}</Text>
-        </Sheet>
+        </Box>
       )}
-      {st?.error && !st.running && <Text size="xs" c="proof.6">{st.error}</Text>}
+      {st?.error && !st.running && <Text size="xs" c="proof">{st.error}</Text>}
       {latest ? (
         <div className="proof-wrap">
           <div className={`proof ${mode === "web" ? "web" : ""}`}>
-            <iframe key={`${latest}-${previewKey}-${anchor}-${mode}`} width={380} height={560} title="Proof of the paper"
+            <iframe key={`${latest}-${previewKey}-${anchor}-${mode}`} width={360} height={540} title="Proof of the paper"
                     src={`/editions/${latest}${mode === "kindle" ? ".kindle" : ""}.html?v=${previewKey}#${anchor}`} />
           </div>
         </div>
@@ -525,28 +569,28 @@ function DesignerModal({ mode, form, onClose, onDraft, onAddMany }: {
               const m = d.section.meta;
               const on = keep.includes(d.section.slug);
               return (
-                <Sheet key={d.section.slug} withBorder p="sm" radius="sm" style={{ opacity: on ? 1 : 0.6 }}>
+                <div key={d.section.slug} className="choice" data-on={on || undefined}>
                   <Group align="flex-start" wrap="nowrap" gap="sm">
                     <Checkbox mt={3} checked={on} aria-label={`Add ${m.title}`}
                               onChange={(e) => setKeep((k) => (e.currentTarget.checked ? [...k, d.section.slug] : k.filter((x) => x !== d.section.slug)))} />
                     <Stack gap={4} style={{ flex: 1 }}>
                       <Group gap="xs"><Text fw={600}>{m.title}</Text>
-                        <Badge size="xs" color="graphite" tt="none">{d.new_page?.title ?? m.page}</Badge>
-                        <Badge size="xs" color={m.generator ? "teal" : "ink"} variant="light" tt="none">{m.generator ? `${m.generator} generator, no AI` : "AI agent"}</Badge>
+                        <Badge size="sm" color="pencil">{d.new_page?.title ?? m.page}</Badge>
+                        <Badge size="sm" color={m.generator ? "moss" : "pencil"}>{m.generator ? `${m.generator} generator, no AI` : "AI agent"}</Badge>
                       </Group>
                       <Text size="sm">{d.explanation}</Text>
                       {!m.generator && m.tools?.length ? <Text size="xs" c="dimmed" ff="monospace">{m.tools.join(", ")}</Text> : null}
-                      {d.warnings.map((w) => <Text key={w} size="xs" c="proof.7">{w}</Text>)}
+                      {d.warnings.map((w) => <Text key={w} size="xs" c="proof">{w}</Text>)}
                     </Stack>
                   </Group>
-                </Sheet>
+                </div>
               );
             })}
             <Group>
               <Button loading={busy === "adding"} disabled={!keep.length} onClick={addSelected}>
                 Add {keep.length} section{keep.length === 1 ? "" : "s"}
               </Button>
-              <Button variant="default" onClick={() => setBatch([])}>Back</Button>
+              <Button variant="subtle" color="pencil" onClick={() => setBatch([])}>Back</Button>
             </Group>
           </Stack>
         ) : kind === "ideas" && !edit ? (
@@ -561,16 +605,17 @@ function DesignerModal({ mode, form, onClose, onDraft, onAddMany }: {
                   {ideas.map((i) => {
                     const on = picked.includes(i.request);
                     return (
-                      <Sheet key={i.title} withBorder p="sm" radius="sm" style={{ cursor: "pointer", outline: on ? "2px solid var(--ink)" : undefined }}
-                             onClick={() => setPicked((p) => (on ? p.filter((x) => x !== i.request) : [...p, i.request]))}>
+                      <div key={i.title} className="choice" data-clickable data-on={on || undefined}
+                           onClick={() => setPicked((p) => (on ? p.filter((x) => x !== i.request) : [...p, i.request]))}>
                         <Group align="flex-start" wrap="nowrap" gap="sm">
-                          <Checkbox mt={2} checked={on} readOnly aria-label={`Pick ${i.title}`} />
+                          <Checkbox mt={2} checked={on} aria-label={`Pick ${i.title}`} onClick={(e) => e.stopPropagation()}
+                                    onChange={() => setPicked((p) => (on ? p.filter((x) => x !== i.request) : [...p, i.request]))} />
                           <Stack gap={4}>
-                            <Group gap="xs"><Text fw={600}>{i.title}</Text><Badge size="xs" color="graphite" tt="none">{i.uses || "AI agent"}</Badge></Group>
+                            <Group gap="xs"><Text fw={600}>{i.title}</Text><Badge size="sm" color="pencil">{i.uses || "AI agent"}</Badge></Group>
                             <Text size="sm" c="dimmed">{i.why}</Text>
                           </Stack>
                         </Group>
-                      </Sheet>
+                      </div>
                     );
                   })}
                 </SimpleGrid>
@@ -589,7 +634,7 @@ function DesignerModal({ mode, form, onClose, onDraft, onAddMany }: {
             </Text>
             <Textarea autosize minRows={3} autoFocus value={request} placeholder={examples[0]} onChange={(e) => setRequest(e.currentTarget.value)}
                       onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && request.trim() && (kind === "many" ? draftMany({ request, count }) : draftOne(request))} />
-            <Group gap={6}>{examples.map((x) => <Chip key={x} size="xs" checked={false} onChange={() => setRequest(x)}>{x}</Chip>)}</Group>
+            <Group gap={6}>{examples.map((x) => <Button key={x} size="compact-sm" variant="default" fw={400} onClick={() => setRequest(x)}>{x}</Button>)}</Group>
             <Group align="flex-end">
               {kind === "many" && !edit && (
                 <NumberInput label="How many" min={2} max={8} w={110} value={count} onChange={setCount} />
@@ -631,7 +676,7 @@ function PageModal({ page, shared, onClose }: { page: PaperPage | "new" | null; 
                      value={p.model ?? ""} onChange={(id) => setP({ ...p, model: id || undefined })}
                      models={shared.models} tests={shared.tests} testing={shared.testing} onTest={shared.testModel}
                      defaultLabel={`Same as reporters (${shared.roleModel("reporter") || "not set"})`} />
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>Cancel</Button><Button disabled={!p.title.trim()} onClick={submit}>{isNew ? "Add page" : "Save"}</Button></Group>
+        <Group justify="flex-end"><Button variant="subtle" color="pencil" onClick={onClose}>Cancel</Button><Button disabled={!p.title.trim()} onClick={submit}>{isNew ? "Add page" : "Save"}</Button></Group>
       </Stack>
     </Modal>
   );
@@ -645,7 +690,7 @@ function RenameModal({ section, onClose, onRename }: { section: Section | null; 
       <form onSubmit={(e) => (e.preventDefault(), section && t.trim() && onRename(section, t.trim()))}>
         <Stack>
           <TextInput label="Title" value={t} autoFocus onChange={(e) => setT(e.currentTarget.value)} />
-          <Group justify="flex-end"><Button variant="default" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!t.trim()}>Rename</Button></Group>
+          <Group justify="flex-end"><Button variant="subtle" color="pencil" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!t.trim()}>Rename</Button></Group>
         </Stack>
       </form>
     </Modal>

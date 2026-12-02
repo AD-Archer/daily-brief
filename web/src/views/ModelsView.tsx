@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { Button, Divider, Group, NumberInput, Paper, SimpleGrid, Stack, Text, Textarea, Title } from "@mantine/core";
+import { Button, Group, NumberInput, SimpleGrid, Stack, Text, Textarea, Title } from "@mantine/core";
 import { IconRefresh } from "@tabler/icons-react";
 import { setIn } from "../api";
 import { EnvContext, EnvField } from "../ui/EnvField";
@@ -25,8 +25,8 @@ export default function ModelsView({ s, shared, roles }: { s: SettingsApi; share
   const common = { models: shared.models, tests: shared.tests, testing: shared.testing, onTest: shared.testModel };
 
   return (
-    <Stack maw={820} gap="lg">
-      <Group justify="space-between" align="flex-end">
+    <div className="page" style={{ maxWidth: 960 }}>
+      <Group className="page-head" justify="space-between" align="flex-end" gap="md">
         <div>
           <Title order={1}>Models</Title>
           <Text c="dimmed" mt={6} className="measure">
@@ -37,46 +37,56 @@ export default function ModelsView({ s, shared, roles }: { s: SettingsApi; share
         <Button variant="default" leftSection={<IconRefresh size={15} />} onClick={() => shared.reloadModels()}>Reload model list</Button>
       </Group>
 
-      <Paper withBorder radius="md" p="lg" style={{ background: "var(--sheet)" }}>
-        <Stack>
-          <ModelSelect label="Default model" description="Used by every job below that doesn't name its own. It must be able to call tools."
-                       value={shared.defaultModel} onChange={pickDefault} {...common} />
-          <Divider color="var(--rule)" />
-          {Object.keys(roles).map((role) => (
-            <ModelSelect key={role} label={ROLES[role]?.title ?? role} description={ROLES[role]?.hint ?? roles[role]}
-                         value={String(llm.roles?.[role] ?? "")}
-                         onChange={(id) => s.update((c) => setIn(c, ["llm", "roles", role], id || undefined))}
-                         defaultLabel={`Same as default (${shared.defaultModel || "not set"})`} {...common} />
-          ))}
-          {shared.modelsError && <Text size="sm" c="proof.6">Couldn't list models: {shared.modelsError}. You can still type a model ID.</Text>}
-        </Stack>
-      </Paper>
+      <div className="leaf">
+        <section className="group">
+          <div>
+            <h2 className="group-title">Who writes what</h2>
+            <p className="group-note">Picking a model checks that it can call tools, which every AI job needs.</p>
+          </div>
+          <Stack gap="lg">
+            <ModelSelect label="Default model" description="Used by every job below that doesn't name its own. It must be able to call tools."
+                         value={shared.defaultModel} onChange={pickDefault} {...common} />
+            {Object.keys(roles).map((role) => (
+              <ModelSelect key={role} label={ROLES[role]?.title ?? role} description={ROLES[role]?.hint ?? roles[role]}
+                           value={String(llm.roles?.[role] ?? "")}
+                           onChange={(id) => s.update((c) => setIn(c, ["llm", "roles", role], id || undefined))}
+                           defaultLabel={`Same as default (${shared.defaultModel || "not set"})`} {...common} />
+            ))}
+            {shared.modelsError && <Text size="sm" c="proof">Couldn't list models: {shared.modelsError}. You can still type a model ID.</Text>}
+          </Stack>
+        </section>
 
-      <Paper withBorder radius="md" p="lg" style={{ background: "var(--sheet)" }}>
-        <Stack>
-          <Title order={3}>Writing</Title>
-          <Textarea label="Instructions for the whole paper" description="Every AI section reads these. Sections can add their own."
-                    autosize minRows={3} value={llm.instructions ?? ""} onChange={(e) => set("instructions", e.currentTarget.value)} />
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <NumberInput label="Temperature" description="Blank uses the model's default. Models that refuse it are retried without."
-                         min={0} max={2} step={0.1} decimalScale={2} value={llm.temperature ?? ""} onChange={(v) => set("temperature", v === "" ? undefined : Number(v))} />
-            <NumberInput label="AI sections at once" description="How many sections research in parallel."
-                         min={1} max={10} value={llm.concurrency ?? ""} placeholder="3" onChange={(v) => set("concurrency", v === "" ? undefined : Number(v))} />
-          </SimpleGrid>
-        </Stack>
-      </Paper>
+        <section className="group">
+          <div>
+            <h2 className="group-title">Writing</h2>
+            <p className="group-note">House style for every AI section.</p>
+          </div>
+          <Stack gap="md">
+            <Textarea className="brief" label="Instructions for the whole paper" description="Every AI section reads these. Sections can add their own."
+                      autosize minRows={3} value={llm.instructions ?? ""} onChange={(e) => set("instructions", e.currentTarget.value)} />
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+              <NumberInput label="Temperature" description="Blank uses the model's default. Models that refuse it are retried without."
+                           min={0} max={2} step={0.1} decimalScale={2} value={llm.temperature ?? ""} onChange={(v) => set("temperature", v === "" ? undefined : Number(v))} />
+              <NumberInput label="AI sections at once" description="How many sections research in parallel."
+                           min={1} max={10} value={llm.concurrency ?? ""} placeholder="3" onChange={(v) => set("concurrency", v === "" ? undefined : Number(v))} />
+            </SimpleGrid>
+          </Stack>
+        </section>
 
-      <Paper withBorder radius="md" p="lg" style={{ background: "var(--sheet)" }}>
-        <Stack>
-          <Title order={3}>Endpoint</Title>
-          <Text size="sm" c="dimmed">Any OpenAI-compatible API: LiteLLM, OpenAI, OpenRouter, Ollama, vLLM.</Text>
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <section className="group">
+          <div>
+            <h2 className="group-title">Endpoint</h2>
+            <p className="group-note">Any OpenAI-compatible API: LiteLLM, OpenAI, OpenRouter, Ollama, vLLM.</p>
+          </div>
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
             <EnvField label="Base URL" mono value={llm.base_url} onChange={(v) => set("base_url", v)} placeholder="https://example.com/v1" />
             <EnvField label="API key" mono value={llm.api_key} onChange={(v) => set("api_key", v)} />
           </SimpleGrid>
-        </Stack>
-      </Paper>
-      <Text size="xs" c="dimmed">{s.saveState === "saving" ? "Saving" : s.saveState === "saved" ? "All changes saved" : ""}</Text>
-    </Stack>
+        </section>
+      </div>
+      <Text size="xs" c="dimmed" mt="md" aria-live="polite">
+        {s.saveState === "saving" ? "Saving" : s.saveState === "saved" ? "All changes saved" : ""}
+      </Text>
+    </div>
   );
 }

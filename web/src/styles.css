@@ -1,76 +1,266 @@
-/* Base surfaces: cool proof paper in light, ink-dark in dark. */
+/*
+ * Warm and quiet. One writing surface (the leaf) per screen sits on a stone desk; fields are soft wells
+ * rather than boxes; moss marks actions and the current place; highlighter marks what needs a look.
+ */
 :root {
-  --paper: #f6f7f9;
-  --sheet: #ffffff;
-  --rule: #dce0e7;
-  --graphite: #5a6173;
-  --ink: #1b2140;
+  --desk: #eeedea;
+  --leaf: #ffffff;
+  --well: #f2f1ee;
+  --well-hover: #e8e7e3;
+  --rule: #e3e1dc;
+  --ink: #2b2723;
+  --pencil: #6e665c;
+  --moss: #3f6e53;
+  --moss-soft: #e3eee6;
+  --moss-ink: #2f5741;
   --hl: #f3dc5c;
-  --hl-soft: #fdf5cc;
+  --hl-soft: #fbf1c2;
+  --proof: #b03a2e;
+  --lift: 0 1px 2px rgba(60, 45, 30, 0.05), 0 10px 30px -14px rgba(60, 45, 30, 0.18);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
 }
 [data-mantine-color-scheme="dark"] {
-  --paper: #12152a;
-  --sheet: #191d35;
-  --rule: #2b3050;
-  --graphite: #a0a6bb;
-  --ink: #e8eaf3;
+  --desk: #1d1b19;
+  --leaf: #262320;
+  --well: #2f2b28;
+  --well-hover: #3a3632;
+  --rule: #36322e;
+  --ink: #ece7df;
+  --pencil: #a9a196;
+  --moss: #9cc2a8;
+  --moss-soft: #2d3a31;
+  --moss-ink: #b9d6c2;
   --hl: #e8cf4a;
-  --hl-soft: #3a3519;
+  --hl-soft: #3b3520;
+  --proof: #e08a7f;
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 32px -14px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
 }
-body { background: var(--paper); color: var(--ink); }
-:root { --mantine-color-body: var(--paper); }
 
-/* Wordmark: the paper's own name, set in the e-reading face. */
-.wordmark { font-family: Literata, Georgia, serif; font-weight: 700; font-size: 1.25rem; letter-spacing: -0.01em; line-height: 1; }
+/* ---------- browser surfaces ---------- */
+body { background: var(--desk); color: var(--ink); -webkit-font-smoothing: antialiased; }
+::selection { background: var(--hl-soft); color: var(--ink); }
+input, textarea { caret-color: var(--moss); }
+* { scrollbar-width: thin; scrollbar-color: var(--well-hover) transparent; }
+:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; }
+.mantine-Input-input:focus-visible { outline: none; }
+a { text-underline-offset: 3px; }
+.tnum { font-variant-numeric: tabular-nums; }
+p, .mantine-Text-root, .mantine-InputWrapper-description { text-wrap: pretty; }
+h1, h2, h3, .mantine-Title-root { text-wrap: balance; }
+/* Moss text on the soft moss tint needs the deeper shade to stay above 4.5:1. */
+html:root[data-mantine-color-scheme="light"] { --mantine-color-moss-light-color: var(--mantine-color-moss-8); }
 
-/* Top navigation: plain words, an ink rule under the current place. */
-.topnav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+/* Fields: soft wells that wake up on hover and take a moss edge on focus. */
+[data-mantine-color-scheme] .mantine-Input-wrapper[data-variant="default"] {
+  --input-bd: transparent; --input-bg: var(--well); --input-bd-focus: var(--moss);
+}
+.mantine-focus-auto:focus-visible { outline-color: var(--moss); }
+.mantine-Input-input { transition: background-color 160ms var(--ease), border-color 160ms var(--ease); }
+.mantine-Input-input:not(:disabled):hover { background-color: var(--well-hover); }
+.mantine-Input-input:focus, .mantine-Input-input:focus-within { background-color: var(--leaf); border-color: var(--moss); }
+.mantine-InputWrapper-label { margin-bottom: 4px; }
+
+/* Neutral buttons are a paper tab: the leaf colour with a faint edge, so they read on the desk and on the leaf. */
+.mantine-Button-root[data-variant="default"], .mantine-ActionIcon-root[data-variant="default"] {
+  background-color: var(--leaf); border: 1px solid var(--rule); color: var(--ink);
+}
+.mantine-Button-root[data-variant="default"]:not(:disabled):hover,
+.mantine-ActionIcon-root[data-variant="default"]:not(:disabled):hover { background-color: var(--well); }
+.mantine-InputWrapper-description { margin-bottom: 6px; line-height: 1.45; }
+
+/* ---------- shell ---------- */
+.shell-header { background: var(--desk); border-bottom: 0; }
+.wordmark {
+  font-family: Literata, Georgia, serif; font-weight: 700; font-size: 1.2rem; letter-spacing: -0.01em; line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Top navigation: plain words; the current place sits in a soft moss pill. */
+.topnav { display: flex; gap: 2px; min-width: 0; }
 .topnav a {
-  padding: 8px 10px 9px; color: var(--graphite); text-decoration: none; font-weight: 500; font-size: 0.92rem;
-  border-bottom: 2px solid transparent; white-space: nowrap;
+  padding: 7px 12px; border-radius: 999px; color: var(--pencil); text-decoration: none; font-weight: 500;
+  font-size: 0.9rem; white-space: nowrap; transition: background-color 160ms var(--ease), color 160ms var(--ease);
 }
-.topnav a:hover { color: var(--ink); }
-.topnav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
-.topnav a:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 2px; }
+.topnav a:hover { color: var(--ink); background: var(--well); }
+.topnav a[aria-current="page"] { color: var(--moss-ink); background: var(--moss-soft); }
 
-/* The folio: the paper's pages and sections in reading order. */
+/* The same places as a list, inside the phone drawer. */
+.drawernav { display: grid; gap: 2px; }
+.drawernav a {
+  padding: 10px 14px; border-radius: 12px; color: var(--ink); text-decoration: none; font-weight: 500;
+}
+.drawernav a[aria-current="page"] { color: var(--moss-ink); background: var(--moss-soft); }
+
+.shell-side { background: var(--desk); border: 0; }
+
+/* Overlays are leaves too: they float above the desk in the writing-surface colour. */
+.mantine-Modal-content, .mantine-Modal-header, .mantine-Drawer-content, .mantine-Drawer-header { background: var(--leaf); }
+.mantine-Menu-dropdown, .mantine-Popover-dropdown, .mantine-Combobox-dropdown, .mantine-Select-dropdown,
+.mantine-MultiSelect-dropdown, .mantine-TagsInput-dropdown {
+  background: var(--leaf); border: 1px solid var(--rule);
+}
+.mantine-Modal-title { font-family: Literata, Georgia, serif; }
+
+/* ---------- the leaf: the one writing surface per screen ---------- */
+.leaf {
+  background: var(--leaf); border-radius: 20px; box-shadow: var(--lift); padding: 32px 36px;
+}
+@media (max-width: 48em) {
+  .leaf { padding: 22px 18px; border-radius: 16px; }
+}
+
+/* A centred column for the single-leaf screens. */
+.page { margin-inline: auto; }
+
+/* A page heading that sits on the desk, above the leaf. */
+.page-head { margin-bottom: 24px; }
+.page-head p { max-width: 58ch; }
+
+/* Settings-style groups: what it is on the left, the fields on the right. */
+.group { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px 40px; padding: 28px 0; }
+.group:first-child { padding-top: 0; }
+.group:last-child { padding-bottom: 0; }
+.group + .group { border-top: 1px solid var(--rule); }
+.group-title { margin: 0; font-family: Literata, Georgia, serif; font-weight: 600; font-size: 1.05rem; line-height: 1.3; }
+.group-note { color: var(--pencil); font-size: 0.85rem; line-height: 1.5; margin: 6px 0 0; max-width: 40ch; }
+@media (max-width: 56em) {
+  .group { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+
+/* A soft inset area for logs, diffs and repeating rows. */
+.well { background: var(--well); border-radius: 12px; }
+
+/* A tappable choice (AI ideas, drafts to keep). */
+.choice {
+  background: var(--well); border: 1px solid transparent; border-radius: 14px; padding: 14px 16px;
+  transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
+}
+.choice[data-on] { background: var(--moss-soft); border-color: var(--moss); }
+.choice[data-clickable] { cursor: pointer; }
+.choice[data-clickable]:hover { border-color: var(--rule); }
+.choice[data-on][data-clickable]:hover { border-color: var(--moss); }
+
+/* Status: a small drawn dot beside plain words. */
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--pencil); flex: none; }
+.dot[data-tone="ok"] { background: var(--moss); }
+.dot[data-tone="bad"] { background: var(--proof); }
+.dot[data-tone="look"] { background: var(--hl); box-shadow: 0 0 0 1px rgba(120, 95, 0, 0.35); }
+
+/* ---------- the folio: pages and sections in reading order ---------- */
 .folio-page { font-family: Literata, Georgia, serif; font-weight: 600; font-size: 0.95rem; }
-.folio-item { border-radius: 4px; }
-.folio-item[data-active] { box-shadow: inset 3px 0 0 var(--ink); }
-.folio-item[data-off] .mantine-NavLink-label { text-decoration: line-through; color: var(--graphite); }
+.folio-head { position: relative; padding: 6px 8px 6px 12px; border-radius: 10px; }
+.folio-row { position: relative; }
+.folio-item {
+  --nl-bg: var(--moss-soft); --nl-hover: var(--well); --nl-color: var(--moss-ink);
+  border-radius: 10px; padding: 7px 12px;
+}
+.folio-item .mantine-NavLink-label { font-weight: 500; }
+.folio-item[data-active] { background: var(--moss-soft); }
+.folio-item[data-active] .mantine-NavLink-label { color: var(--moss-ink); font-weight: 600; }
+.folio-item[data-off] .mantine-NavLink-label { text-decoration: line-through; color: var(--pencil); }
+.folio-kind { font-size: 0.75rem; color: var(--pencil); white-space: nowrap; }
+.folio-item[data-active] .folio-kind { color: var(--moss-ink); }
+.folio-menu {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); opacity: 0;
+  transition: opacity 120ms var(--ease);
+}
+.folio-row:hover .folio-menu, .folio-row:focus-within .folio-menu, .folio-menu[data-expanded],
+.folio-head:hover .folio-menu, .folio-head:focus-within .folio-menu { opacity: 1; }
+.folio-row:hover .folio-kind, .folio-row:focus-within .folio-kind,
+.folio-row:has(.folio-menu[data-expanded]) .folio-kind { visibility: hidden; }
+@media (hover: none) {
+  .folio-menu { opacity: 1; }
+  .folio-kind { display: none; }
+}
 
-/* Highlighter: the only accent. Marks what needs the reader's eyes. */
-.highlight { background: linear-gradient(transparent 0 8%, var(--hl-soft) 8% 92%, transparent 92%); }
+/* Highlighter: marks what needs the reader's eyes, and nothing else. */
 .needs-review { background: var(--hl-soft) !important; }
+.draft-note { background: var(--hl-soft); border-radius: 14px; padding: 16px 18px; }
 
-/* The proof: an e-reader showing the real page. The one bold object in the app. */
-.proof-wrap { display: flex; justify-content: center; align-items: flex-start; padding: 8px 0 24px; }
+/* The section title, typed straight onto the page. */
+.title-input input {
+  font-family: Literata, Georgia, serif; font-size: 1.75rem; font-weight: 600; line-height: 1.2; height: auto;
+  padding: 0; background: transparent !important; border: 0 !important; letter-spacing: -0.005em;
+}
+@media (max-width: 48em) { .title-input input { font-size: 1.4rem; } }
+
+/* The reporter's brief is prose, so it is set in the reading face. */
+.brief textarea { font-family: Literata, Georgia, serif; font-size: 0.98rem; line-height: 1.65; }
+
+/* ---------- the proof: an e-reader showing the real page ---------- */
+.proof-wrap { display: flex; justify-content: center; align-items: flex-start; padding: 4px 0 24px; }
 .proof {
-  --bezel: #2a2c30;
-  background: var(--bezel); border-radius: 22px; padding: 22px 18px 46px; position: relative;
-  box-shadow: 0 1px 0 #44474d inset, 0 18px 40px -18px rgba(20, 24, 45, 0.55);
+  --bezel: #2b2a28;
+  background: var(--bezel); border-radius: 24px; padding: 20px 16px 44px; position: relative; max-width: 100%;
+  box-shadow: 0 1px 0 #4a4845 inset, 0 2px 4px rgba(40, 30, 20, 0.12), 0 24px 48px -20px rgba(40, 30, 20, 0.45);
 }
 .proof::after {
   content: ""; position: absolute; left: 50%; bottom: 16px; width: 34px; height: 6px; margin-left: -17px;
-  border-radius: 3px; background: #3a3d43;
+  border-radius: 3px; background: #45433f;
 }
-.proof iframe { display: block; border: 0; background: #f2f1ec; filter: grayscale(1) contrast(1.05); border-radius: 2px; }
+.proof iframe {
+  display: block; border: 0; background: #f2f1ec; filter: grayscale(1) contrast(1.05); border-radius: 3px;
+  max-width: calc(100vw - 72px);
+}
 .proof.web iframe { filter: none; background: #fff; }
+[data-mantine-color-scheme="dark"] .proof {
+  --bezel: #3a3733;
+  box-shadow: 0 1px 0 #55514c inset, 0 24px 48px -20px rgba(0, 0, 0, 0.7);
+}
+[data-mantine-color-scheme="dark"] .proof::after { background: #55514c; }
 
-/* Ask transcript. */
-.turn { max-width: 74ch; }
-.turn-user { border-left: 2px solid var(--rule); padding-left: 14px; color: var(--graphite); }
-.turn-reply { font-family: Literata, Georgia, serif; font-size: 1.02rem; line-height: 1.6; white-space: pre-wrap; }
+/* ---------- Ask ---------- */
+.turn { max-width: 72ch; }
+.turn-user {
+  margin-left: auto; max-width: min(60ch, 88%); background: var(--well); border-radius: 18px 18px 6px 18px;
+  padding: 10px 16px;
+}
+.turn-reply { font-family: Literata, Georgia, serif; font-size: 1.02rem; line-height: 1.65; white-space: pre-wrap; }
+.starter {
+  display: block; width: 100%; text-align: left; background: var(--leaf); border-radius: 14px; padding: 12px 16px;
+  box-shadow: 0 1px 2px rgba(60, 45, 30, 0.06); transition: background-color 160ms var(--ease);
+}
+.starter:hover { background: var(--moss-soft); }
+.composer { background: var(--leaf); border-radius: 20px; box-shadow: var(--lift); padding: 8px 8px 8px 16px; }
+.composer textarea { background: transparent !important; border: 0 !important; padding-left: 0; }
 
-/* Diffs in history. */
-.diff { margin: 0; font: 12px/1.55 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
-.diff .add { background: rgba(70, 150, 90, 0.14); display: block; }
-.diff .del { background: rgba(184, 50, 42, 0.12); display: block; }
-.diff .hunk { color: var(--graphite); }
-.diff .meta { color: var(--graphite); opacity: 0.7; }
+/* ---------- Travel ---------- */
+.stays { display: grid; gap: 6px; }
+.stay {
+  display: grid; grid-template-columns: 150px 150px minmax(140px, 1fr) minmax(0, 1.2fr) 120px 104px; gap: 10px;
+  align-items: center; padding: 10px 12px; border-radius: 14px;
+}
+.stay[data-dismissed] { opacity: 0.55; }
+.stay-head { padding-top: 0; padding-bottom: 0; color: var(--pencil); font-size: 0.8rem; font-weight: 500; }
+@media (max-width: 62em) {
+  .stay { grid-template-columns: 1fr 1fr; }
+  .stay-head { display: none; }
+  .stay > .stay-place, .stay > .stay-why { grid-column: 1 / -1; }
+  .stay:not(.stay-new) { background: var(--well); }
+  .stay.needs-review { background: var(--hl-soft) !important; }
+  .stay:not(.stay-new) .mantine-Input-input { background-color: var(--leaf); }
+}
 
-.measure { max-width: 74ch; }
+/* ---------- History ---------- */
+.mantine-Timeline-root { --tl-color: var(--rule); }
+.mantine-Timeline-itemBullet { border-color: var(--moss); background: var(--leaf); }
+.diff { margin: 0; font: 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+.diff .add { background: rgba(63, 110, 83, 0.14); display: block; }
+.diff .del { background: rgba(176, 58, 46, 0.12); display: block; }
+.diff .hunk { color: var(--pencil); }
+.diff .meta { color: var(--pencil); opacity: 0.75; }
+
+/* ---------- small pieces ---------- */
+.team-opt { padding: 6px 10px; border-radius: 10px; transition: background-color 120ms var(--ease); }
+.team-opt:not(:disabled):hover { background: var(--well); }
+.team-chip { background: var(--well); border-radius: 999px; padding: 4px 6px 4px 6px; }
+.list-row { background: var(--well); border-radius: 12px; padding: 10px 12px; }
+.list-row .mantine-Input-input { background-color: var(--leaf); }
+
+.measure { max-width: 58ch; }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

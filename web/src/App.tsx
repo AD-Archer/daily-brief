@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ActionIcon, Anchor, AppShell, Button, Center, Group, Loader, PasswordInput, Stack, Text, Title, Tooltip,
+  ActionIcon, Anchor, AppShell, Burger, Button, Center, Group, Loader, PasswordInput, Stack, Text, Title, Tooltip,
   useComputedColorScheme, useMantineColorScheme,
 } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconExternalLink, IconMoon, IconPlayerPlay, IconSun } from "@tabler/icons-react";
 import {
@@ -30,6 +31,28 @@ const VIEWS = [
   { id: "settings", label: "Settings" },
 ] as const;
 export type ViewId = (typeof VIEWS)[number]["id"];
+
+/** Whether the proof column is showing on a wide screen. Remembered per browser. */
+export type ProofApi = { shown: boolean; toggle: () => void };
+const PROOF_KEY = "kindle-update.proof";
+function useProofToggle(): ProofApi {
+  const [shown, setShown] = useState(() => {
+    try {
+      return localStorage.getItem(PROOF_KEY) !== "hidden";
+    } catch {
+      return true;
+    }
+  });
+  const toggle = useCallback(() => setShown((v) => {
+    try {
+      localStorage.setItem(PROOF_KEY, v ? "hidden" : "shown");
+    } catch {
+      /* storage unavailable: the choice lasts for this page */
+    }
+    return !v;
+  }), []);
+  return { shown, toggle };
+}
 
 export type BuildApi = { state: BuildState | null; start: (only?: string[], send?: boolean) => Promise<void> };
 
@@ -178,11 +201,14 @@ export default function App() {
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const { setColorScheme } = useMantineColorScheme();
   const scheme = useComputedColorScheme("light");
+  const [navOpen, nav] = useDisclosure(false);
+  const proof = useProofToggle();
 
   useEffect(() => {
-    const on = () => setRoute(readView());
+    const on = () => (setRoute(readView()), nav.close());
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const go = (v: ViewId, a?: string | null) => {
     window.location.hash = a ? `${v}:${encodeURIComponent(a)}` : v;
@@ -271,69 +297,96 @@ export default function App() {
   }), [settings, envDraft]);
 
   if (needAuth) return <AuthGate onSubmit={(t) => (setToken(t), load())} />;
-  if (!settings) return <Center h="100vh"><Loader color="ink" /></Center>;
+  if (!settings) return <Center h="100vh"><Loader /></Center>;
 
   const title = (draft.paper?.title as string) || "The Daily Brief";
   const st = build.state;
   const paperView = view === "paper";
 
+  const builtAt = st?.finished ? new Date(st.finished * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  const startBuild = () => build.start().catch((e) => notifications.show({ color: "proof", message: String(e) }));
+  const drawerNav: ReactNode = (
+    <nav className="drawernav" aria-label="Main">
+      {VIEWS.map((v) => (
+        <a key={v.id} href={`#${v.id}`} aria-current={view === v.id ? "page" : undefined}>{v.label}</a>
+      ))}
+    </nav>
+  );
+
   return (
     <EnvContext.Provider value={envCtx}>
       <AppShell
-        header={{ height: 58 }}
-        navbar={paperView ? { width: 270, breakpoint: "sm" } : undefined}
-        aside={paperView ? { width: 440, breakpoint: "lg", collapsed: { desktop: false, mobile: true } } : undefined}
-        padding="lg"
+        header={{ height: 64 }}
+        navbar={{ width: 264, breakpoint: "md", collapsed: { mobile: !navOpen, desktop: !paperView } }}
+        aside={paperView ? { width: 420, breakpoint: "lg", collapsed: { desktop: !proof.shown, mobile: true } } : undefined}
+        padding={{ base: "sm", sm: "lg", lg: "xl" }}
       >
-        <AppShell.Header style={{ background: "var(--sheet)", borderColor: "var(--rule)" }}>
-          <Group h="100%" px="lg" gap="lg" wrap="nowrap">
-            <Anchor href="#paper" underline="never" c="inherit" className="wordmark">{title}</Anchor>
-            <nav className="topnav" aria-label="Main">
-              {VIEWS.map((v) => (
-                <a key={v.id} href={`#${v.id}`} aria-current={view === v.id ? "page" : undefined}>{v.label}</a>
-              ))}
-            </nav>
-            <Group ml="auto" gap="sm" wrap="nowrap">
+        <AppShell.Header className="shell-header">
+          <Group h="100%" px={{ base: "md", sm: "lg" }} gap="md" wrap="nowrap">
+            <Burger opened={navOpen} onClick={nav.toggle} hiddenFrom="md" size="sm" aria-label={navOpen ? "Close menu" : "Open menu"} />
+            <Anchor href="#paper" underline="never" c="inherit" className="wordmark" truncate>{title}</Anchor>
+            <Group visibleFrom="md" gap={0} wrap="nowrap" ml="sm" style={{ minWidth: 0 }}>
+              <nav className="topnav" aria-label="Main">
+                {VIEWS.map((v) => (
+                  <a key={v.id} href={`#${v.id}`} aria-current={view === v.id ? "page" : undefined}>{v.label}</a>
+                ))}
+              </nav>
+            </Group>
+            <Group ml="auto" gap="xs" wrap="nowrap">
               {st?.running ? (
-                <Group gap={6} wrap="nowrap"><Loader size={14} /><Text size="sm" c="dimmed">Building{st.only ? ` ${st.only.join(", ")}` : ""}</Text></Group>
+                <Group gap={8} wrap="nowrap">
+                  <Loader size={14} />
+                  <Text size="sm" c="dimmed" visibleFrom="sm">Building{st.only ? ` ${st.only.join(", ")}` : ""}</Text>
+                </Group>
               ) : st?.error ? (
-                <Tooltip label={st.error} multiline w={320}><Text size="sm" c="proof.6">Last build failed</Text></Tooltip>
-              ) : st?.finished ? (
-                <Text size="sm" c="dimmed" visibleFrom="md">Built {new Date(st.finished * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text>
+                <Tooltip label={st.error} multiline w={320}>
+                  <Group gap={6} wrap="nowrap"><span className="dot" data-tone="bad" /><Text size="sm" c="proof" visibleFrom="sm">Last build failed</Text></Group>
+                </Tooltip>
+              ) : builtAt ? (
+                <Text size="sm" c="dimmed" visibleFrom="xl" className="tnum">Built {builtAt}</Text>
               ) : null}
-              <Button size="xs" leftSection={<IconPlayerPlay size={14} />} disabled={!!st?.running}
-                      onClick={() => build.start().catch((e) => notifications.show({ color: "proof", message: String(e) }))}>
+              <Button visibleFrom="sm" size="sm" leftSection={<IconPlayerPlay size={15} />} disabled={!!st?.running} onClick={startBuild}>
                 Build paper
               </Button>
+              <Tooltip label="Build paper">
+                <ActionIcon hiddenFrom="sm" size="lg" variant="filled" aria-label="Build paper" disabled={!!st?.running} onClick={startBuild}>
+                  <IconPlayerPlay size={17} />
+                </ActionIcon>
+              </Tooltip>
               <Tooltip label="Open the paper in a new tab">
-                <ActionIcon component="a" href="/" target="_blank" variant="subtle" color="graphite" aria-label="Open the paper">
+                <ActionIcon component="a" href="/" target="_blank" size="lg" variant="subtle" color="pencil" aria-label="Open the paper">
                   <IconExternalLink size={18} />
                 </ActionIcon>
               </Tooltip>
-              <ActionIcon variant="subtle" color="graphite" aria-label="Switch light or dark"
-                          onClick={() => setColorScheme(scheme === "dark" ? "light" : "dark")}>
-                {scheme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
-              </ActionIcon>
+              <Tooltip label={scheme === "dark" ? "Light mode" : "Dark mode"}>
+                <ActionIcon size="lg" variant="subtle" color="pencil" aria-label="Switch light or dark"
+                            onClick={() => setColorScheme(scheme === "dark" ? "light" : "dark")}>
+                  {scheme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
+                </ActionIcon>
+              </Tooltip>
             </Group>
           </Group>
         </AppShell.Header>
 
         {paperView ? (
           <PaperView
-            build={build} shared={shared} previewKey={previewKey} editions={editions}
+            build={build} shared={shared} previewKey={previewKey} editions={editions} proof={proof} navTop={drawerNav} closeNav={nav.close}
             openHistory={(path) => go("history", path)} selected={arg}
             onSelect={(slug) => window.history.replaceState(null, "", `#paper:${encodeURIComponent(slug)}`)}
           />
         ) : (
-          <AppShell.Main>
-            {view === "preview" && <PreviewView editions={editions} build={build} previewKey={previewKey} />}
-            {view === "ask" && <AskView shared={shared} onChanged={() => (data.bumpSections(), load())} build={build} />}
-            {view === "travel" && <TravelView />}
-            {view === "sources" && <SourcesView s={settingsApi} shared={shared} />}
-            {view === "models" && <ModelsView s={settingsApi} shared={shared} roles={settings.roles ?? {}} />}
-            {view === "history" && <HistoryView path={arg} onClearPath={() => go("history")} onRestored={() => (load(), data.bumpSections())} />}
-            {view === "settings" && <SettingsView s={settingsApi} />}
-          </AppShell.Main>
+          <>
+            <AppShell.Navbar className="shell-side" p="md">{drawerNav}</AppShell.Navbar>
+            <AppShell.Main>
+              {view === "preview" && <PreviewView editions={editions} build={build} previewKey={previewKey} />}
+              {view === "ask" && <AskView shared={shared} onChanged={() => (data.bumpSections(), load())} build={build} />}
+              {view === "travel" && <TravelView />}
+              {view === "sources" && <SourcesView s={settingsApi} shared={shared} />}
+              {view === "models" && <ModelsView s={settingsApi} shared={shared} roles={settings.roles ?? {}} />}
+              {view === "history" && <HistoryView path={arg} onClearPath={() => go("history")} onRestored={() => (load(), data.bumpSections())} />}
+              {view === "settings" && <SettingsView s={settingsApi} />}
+            </AppShell.Main>
+          </>
         )}
       </AppShell>
     </EnvContext.Provider>
@@ -344,12 +397,12 @@ function AuthGate({ onSubmit }: { onSubmit: (t: string) => void }) {
   const [t, setT] = useState("");
   return (
     <Center h="100vh" p="md">
-      <form onSubmit={(e) => (e.preventDefault(), onSubmit(t))} style={{ width: "min(380px, 100%)" }}>
+      <form onSubmit={(e) => (e.preventDefault(), onSubmit(t))} className="leaf" style={{ width: "min(400px, 100%)" }}>
         <Stack>
           <Title order={2}>Unlock the editor</Title>
           <Text c="dimmed" size="sm">This server has an admin token. Enter it to change the paper.</Text>
           <PasswordInput label="Admin token" value={t} onChange={(e) => setT(e.currentTarget.value)} autoFocus />
-          <Button type="submit">Unlock</Button>
+          <Button type="submit" w="fit-content">Unlock</Button>
         </Stack>
       </form>
     </Center>

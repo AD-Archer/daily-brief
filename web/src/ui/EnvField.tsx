@@ -43,13 +43,13 @@ export function EnvField(props: {
       <Group gap={6} wrap="nowrap" component="span">
         <span>{props.label}</span>
         <Tooltip label={`Stored in .env as ${name}, never in config or history`}>
-          <Badge size="xs" color="graphite" variant="outline" tt="none">.env {name}</Badge>
+          <Badge size="xs" color="pencil">.env {name}</Badge>
         </Tooltip>
       </Group>
     );
     const common = {
       label, value: current, placeholder, description: props.description, styles: ff,
-      leftSection: prefix ? <span style={{ fontSize: 12, color: "var(--graphite)" }}>{prefix}</span> : undefined,
+      leftSection: prefix ? <span style={{ fontSize: 12, color: "var(--pencil)" }}>{prefix}</span> : undefined,
       leftSectionWidth: prefix ? prefix.length * 8 + 16 : undefined,
       autoComplete: "off",
       onChange: (e: React.ChangeEvent<HTMLInputElement>) => ctx.setEnv(name, e.currentTarget.value),
