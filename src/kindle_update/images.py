@@ -20,6 +20,7 @@ import httpx
 from PIL import Image, ImageOps
 
 USER_AGENT = "kindle-update/0.1 (self-hosted e-reader newspaper)"
+_IMG_EXT = re.compile(r"\.(png|jpe?g|gif|webp)$", re.I)
 _OG_RE = re.compile(
     r"""<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']"""
     r"""|<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image)["']""",
@@ -74,7 +75,9 @@ class ImageStore:
             if not cached.exists():
                 r = await self.http.get(url)
                 r.raise_for_status()
-                if not r.headers.get("content-type", "").startswith("image/"):
+                ctype = r.headers.get("content-type", "")
+                # Some servers send no type for images (SMBC's .webp): trust the file name then.
+                if not ctype.startswith("image/") and (ctype or not _IMG_EXT.search(url.split("?")[0])):
                     return None
                 cached.write_bytes(await asyncio.to_thread(_process, r.content, self.max_width, crop))
             shutil.copy(cached, self.out_dir / name)
