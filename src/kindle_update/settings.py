@@ -69,6 +69,23 @@ class SettingsStore:
             set_key(str(self.env_path), var, value, quote_mode="never")
             os.environ[var] = value
 
+    def set_value(self, keys: list[str], value: Any) -> None:
+        """Set one nested setting (e.g. ["schedule", "build"]), keeping everything else and its comments.
+        A value of None removes the key."""
+        doc = self._load_doc()
+        node = doc
+        for k in keys[:-1]:
+            if not isinstance(node.get(k), CommentedMap):
+                node[k] = CommentedMap()
+            node = node[k]
+        if value is None:
+            node.pop(keys[-1], None)
+        else:
+            node[keys[-1]] = value
+        buf = StringIO()
+        self._yaml.dump(doc, buf)
+        self.db.set_config_text(buf.getvalue())
+
     def _env_info(self, raw: Any) -> dict[str, dict[str, Any]]:
         file_vals = dotenv_values(self.env_path) if self.env_path.exists() else {}
         refs: dict[str, str | None] = {}

@@ -165,8 +165,8 @@ def _serve(config_path: str, host: str, port: int) -> None:
     from .web import create_app
 
     print(f"Paper:    http://{host}:{port}/   (OPDS /opds.xml, RSS /feed.xml)")
-    print(f"Settings: http://{host}:{port}/settings/")
-    uvicorn.run(create_app(Path(config_path)), host=host, port=port, log_level="warning")
+    print(f"Settings: http://{host}:{port}/settings/", flush=True)
+    uvicorn.run(create_app(Path(config_path), host=host), host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":
