@@ -25,6 +25,10 @@ def is_secret(var: str) -> bool:
     return bool(SECRET_RE.search(var))
 
 
+from ruamel.yaml.scalarstring import DoubleQuotedScalarString
+
+_YAML_BOOL_WORDS = {"off", "on", "yes", "no", "true", "false", "y", "n"}
+
 class SettingsStore:
     def __init__(self, root: Path, config_path: Path | None = None):
         self.root = root
@@ -81,6 +85,8 @@ class SettingsStore:
         if value is None:
             node.pop(keys[-1], None)
         else:
+            if isinstance(value, str) and value.strip().lower() in _YAML_BOOL_WORDS:
+                value = DoubleQuotedScalarString(value)  # keep "off"/"no" text, not a boolean
             node[keys[-1]] = value
         buf = StringIO()
         self._yaml.dump(doc, buf)

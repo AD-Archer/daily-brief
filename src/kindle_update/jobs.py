@@ -179,7 +179,10 @@ class JobManager:
         sch = cfg.get("schedule") or {}
         spec = self.specs[name]
         if name in sch:
-            return str(sch.get(name) or "")
+            v = sch.get(name)
+            if v is False:  # an unquoted `off` in YAML reads as a boolean
+                return "off"
+            return str(v or "")
         return spec.default_schedule
 
     def schedule_of(self, name: str, cfg: dict[str, Any]) -> tuple[str, Schedule | None, str | None]:
