@@ -127,6 +127,25 @@ def test_job_tokens_work_for_clipping_links(store, admin):
     assert c.post("/api/v2/highlights", headers={"Authorization": f"Token {clip}"}).status_code == 401
 
 
+def test_any_job_token_may_read_the_status(store, admin):
+    async def ok(_):
+        return JSONResponse({"ok": True})
+
+    routes = [Route("/api/jobs/status", ok), Route("/api/jobs/runs", ok),
+              Route("/api/clippings/{cid}", ok, methods=["DELETE"])]
+    c = TestClient(Starlette(routes=routes, middleware=[Middleware(AdminAuth, store=store)]))
+    clip, d1, h1 = auth.new_job_token()
+    store.add_job_token("share sheet", d1, h1, ["clippings"])
+    bearer = lambda t: {"Authorization": f"Bearer {t}"}  # noqa: E731
+    assert c.get("/api/jobs/status").status_code == 401
+    assert c.get("/api/jobs/status", headers=bearer("kut_wrong")).status_code == 401
+    assert c.get("/api/jobs/status", headers=bearer(clip)).status_code == 200  # any active token, read-only
+    assert c.get("/api/jobs/status", headers=bearer(admin)).status_code == 200
+    assert c.get("/api/jobs/runs", headers=bearer(clip)).status_code == 401  # logs stay admin-only
+    assert c.delete("/api/clippings/1", headers=bearer(clip)).status_code == 401
+    assert not auth.can_trigger(store, clip, "build")
+
+
 def test_middleware_off(store, monkeypatch):
     monkeypatch.setenv("ADMIN_TOKEN", "off")
     assert _app(store).get("/api/settings").status_code == 200

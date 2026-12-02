@@ -285,6 +285,9 @@ def test_clipping_intake_and_generator(store, tmp_path, monkeypatch):
     Ctx.now = datetime(2026, 12, 3, 6, 30, tzinfo=TZ)
     assert [c.link for c in run(build_clippings(Ctx()))] == ["https://example.com/second"]
     assert [c["status"] for c in store.list_clippings()] == ["delivered", "delivered"]
+    first = store.list_clippings()[-1]["id"]
+    assert store.delete_clipping(first) and not store.delete_clipping(first)
+    assert [c["url"] for c in store.list_clippings()] == ["https://example.com/second"]
 
 
 def test_cap_words():

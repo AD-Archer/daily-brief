@@ -1,7 +1,8 @@
 """HTTP server: the paper (static output/) at /, the settings UI at /settings/, JSON API at /api.
 
 /api and /mcp need `Authorization: Bearer <ADMIN_TOKEN>` (created in .env on first start; `ADMIN_TOKEN=off` turns
-the check off). Job tokens may only start jobs: `POST /api/jobs/<name>/run` and `GET /run/<name>?token=…`.
+the check off). Job tokens may only start jobs: `POST /api/jobs/<name>/run` and `GET /run/<name>?token=…`
+(plus the read-only `GET /api/jobs/status` the phone control page polls, and the clipping/highlight intake).
 The paper itself (HTML/EPUB/RSS/OPDS) and /api/health stay public so e-readers and health checks work.
 """
 
@@ -537,6 +538,38 @@ version history.
                 r["log_tail"] = jobs.runs[r["id"]].tail()
         return JSONResponse({"runs": runs})
 
+    async def get_job_status(request: Request) -> JSONResponse:
+        """A small read-only status for the phone control page. Any active job token may read it: the jobs it may
+        start (running / last run, no logs) and the latest edition's links."""
+        given = auth.bearer(request.headers)
+        admin = auth.check_admin(given)
+        rec = None if admin else await asyncio.to_thread(auth.job_token_allows, db, given, auth.ANY_JOB)
+        last = await asyncio.to_thread(db.last_job_runs)
+        out = []
+        for name, spec in jobs.specs.items():
+            if spec.hidden or (rec and rec.get("jobs") and name not in rec["jobs"]):
+                continue
+            run, prev = jobs.running(name), last.get(name)
+            res = (prev or {}).get("result") if isinstance((prev or {}).get("result"), dict) else {}
+            out.append({
+                "name": name, "title": spec.title,
+                "running": {"id": run.id, "job": run.job, "started": run.started,
+                            **({"line": run.lines[-1][:160]} if admin and run.lines else {})} if run else None,
+                "last": {"id": prev["id"], "status": prev["status"], "trigger": prev["trigger"],
+                         "started_at": prev["started_at"], "finished_at": prev["finished_at"],
+                         "error": (prev.get("error") or "")[:300] or None,
+                         "summary": res.get("headline") or res.get("file") or res.get("date") or None} if prev else None,
+            })
+        ed = await asyncio.to_thread(db.get_edition)
+        edition = None
+        if ed:
+            files = {ext: f"/editions/{ed['date']}.{ext}" for ext in ("html", "epub", "pdf")
+                     if (out_dir / "editions" / f"{ed['date']}.{ext}").exists()}
+            edition = {"date": ed["date"], "headline": ed.get("headline"), "files": files}
+        return JSONResponse({"title": (cfg().get("paper") or {}).get("title") or "The Daily Brief",
+                             "access": "admin" if admin else "token", "jobs": out, "edition": edition},
+                            headers={"Cache-Control": "no-store"})
+
     async def get_job_run(request: Request) -> JSONResponse:
         rid = request.path_params["run_id"]
         r = jobs.run_state(int(rid)) if rid.isdigit() else None
@@ -696,6 +729,7 @@ version history.
     ops_api = [
         Route("/health", get_health, methods=["GET"]),
         Route("/jobs", get_jobs, methods=["GET"]),
+        Route("/jobs/status", get_job_status, methods=["GET"]),
         Route("/jobs/runs", get_job_runs, methods=["GET"]),
         Route("/jobs/runs/{run_id}", get_job_run, methods=["GET"]),
         Route("/jobs/tokens", get_job_tokens, methods=["GET"]),
@@ -715,6 +749,11 @@ version history.
 
     async def settings_redirect(_: Request) -> RedirectResponse:
         return RedirectResponse("/settings/")
+
+    async def control_redirect(request: Request) -> RedirectResponse:
+        """/control?token=kut_… → the phone control page (the token moves into the URL fragment)."""
+        token = request.query_params.get("token", "")
+        return RedirectResponse("/settings/#control" + (f"?token={token}" if re.fullmatch(r"[\w-]+", token) else ""))
 
     async def no_ui(_: Request) -> HTMLResponse:
         return HTMLResponse("<p>Settings UI not built. Run <code>npm install && npm run build</code> in <code>web/</code>.</p>")
@@ -785,6 +824,12 @@ version history.
         rows = await asyncio.to_thread(db.list_clippings, request.query_params.get("status") or None)
         return JSONResponse({"clippings": [intake.clipping_summary(c) for c in rows]})
 
+    async def delete_clipping(request: Request) -> JSONResponse:
+        cid = request.path_params["clip_id"]
+        if not cid.isdigit() or not await asyncio.to_thread(db.delete_clipping, int(cid)):
+            return JSONResponse({"error": "no such clipping"}, status_code=404)
+        return JSONResponse({"ok": True})
+
     async def readwise_auth(_: Request) -> Response:
         return Response(status_code=204)  # reached only with a valid token (or no ADMIN_TOKEN set)
 
@@ -803,6 +848,7 @@ version history.
         Route("/clippings", get_clippings, methods=["GET"]),
         Route("/clippings", post_clipping, methods=["POST"]),
         Route("/clippings/add", get_clipping_add, methods=["GET"]),
+        Route("/clippings/{clip_id}", delete_clipping, methods=["DELETE"]),
         Route("/highlights", get_highlights, methods=["GET"]),
         Route("/v2/auth", readwise_auth, methods=["GET"]),
         Route("/v2/auth/", readwise_auth, methods=["GET"]),
@@ -817,6 +863,7 @@ version history.
         Mount("/mcp", app=paper_http),
         Route("/run/{name}", get_run_link, methods=["GET", "POST"]),
         Route("/settings", settings_redirect),
+        Route("/control", control_redirect, methods=["GET"]),
         ui,
         Mount("/", StaticFiles(directory=out_dir, html=True)),
     ]
@@ -835,6 +882,8 @@ def token_scope(path: str, method: str) -> str | None:
     """What a job token would need to be allowed to reach this path (None: job tokens can't)."""
     if (m := JOB_RUN_PATH.match(path)) and method == "POST":
         return m.group(1)
+    if path.rstrip("/") == "/api/jobs/status" and method == "GET":
+        return auth.ANY_JOB
     if method in ("GET", "POST"):
         for prefix, scope in INTAKE_SCOPES:
             if path.startswith(prefix) and not (path == "/api/clippings" and method == "GET"):

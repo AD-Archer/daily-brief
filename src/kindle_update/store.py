@@ -465,6 +465,10 @@ class Store:
                 db.execute(f"UPDATE clippings SET {', '.join(f'{k} = ?' for k in cols)} WHERE id = ?",
                            (*(fields[k] for k in cols), cid))
 
+    def delete_clipping(self, cid: int) -> bool:
+        with self._tx(write=True) as db:
+            return db.execute("DELETE FROM clippings WHERE id = ?", (cid,)).rowcount > 0
+
     def mark_clippings_delivered(self, ids: list[int], date: str) -> None:
         with self._tx(write=True) as db:
             db.executemany("UPDATE clippings SET status = 'delivered', delivered_on = ? WHERE id = ?",

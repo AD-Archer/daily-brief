@@ -51,7 +51,8 @@ This project is meant to be extended by AI. Most changes should be **config or p
   The travel scan stores `flights` (dep/arr) in the itinerary for this.
 - `auth.py`: ADMIN_TOKEN (generated into .env on first start; `off` disables) for /api and /mcp; job tokens
   (`kut_…`, SHA-256 hashed in `job_tokens`) may only start jobs (`POST /api/jobs/<job>/run`, `GET /run/<job>?token=`)
-  and use the clipping/highlight intake. `GET /api/health` is public.
+  and use the clipping/highlight intake; any active job token may also read `GET /api/jobs/status` (no logs), which
+  the phone control page (`/control?token=…` → `/settings/#control`) polls. `GET /api/health` is public.
 - `fallback.py` + `agent.chat()`: per-role backup models (`llm.fallbacks.<role>` then `.default`; else, for reporter
   and designer, models that passed the tool test). Pass `role=` to `chat()`; `run_agent` defaults to "reporter".
   Failovers go to the caller (`on_failover`), else the build's `fallback.sink`, and to `alerts.py` (ntfy).
