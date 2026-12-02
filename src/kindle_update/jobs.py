@@ -308,8 +308,9 @@ def _validate(name: str, params: dict[str, Any], store: Store) -> None:
         if unknown:
             raise ValueError(f"No section called {', '.join(unknown)}. Known: {', '.join(sorted(known))}")
         params["only"] = only
-    if "send" in params:
-        params["send"] = _truthy(params["send"])
+    for k in ("send", "fresh"):
+        if k in params:
+            params[k] = _truthy(params[k])
 
 
 # --- the jobs ----------------------------------------------------------------------------------------------
@@ -321,11 +322,12 @@ def default_jobs(m: JobManager) -> list[JobSpec]:
     from . import travel
 
     async def build(run: LiveRun) -> dict[str, Any]:
-        ed = await build_edition(run.cfg, None, bool(run.params.get("send")), log=run.log)
+        ed = await build_edition(run.cfg, None, bool(run.params.get("send")), log=run.log,
+                                 fresh=bool(run.params.get("fresh")))
         return {"date": ed.date, "headline": ed.headline}
 
     async def sections(run: LiveRun) -> dict[str, Any]:
-        ed = await build_edition(run.cfg, run.params["only"], False, log=run.log)
+        ed = await build_edition(run.cfg, run.params["only"], False, log=run.log, fresh=bool(run.params.get("fresh")))
         return {"date": ed.date, "headline": ed.headline, "only": run.params["only"]}
 
     async def send(run: LiveRun) -> dict[str, Any]:
@@ -372,7 +374,8 @@ def default_jobs(m: JobManager) -> list[JobSpec]:
     return [
         JobSpec("build", "Build the paper", "Research, write and render today's edition (and send it to the Kindle "
                 "when delivery is on, for scheduled builds).", build, lane="build", default_schedule="off",
-                params={"send": "true to also email it to your Kindle"}),
+                params={"send": "true to also email it to your Kindle",
+                        "fresh": "true to rewrite every AI section (no reuse)"}),
         JobSpec("sections", "Build sections", "Re-run some sections and merge them into today's edition.", sections,
                 lane="build", schedulable=False, params={"only": "section slugs, comma-separated"}),
         JobSpec("send", "Send to Kindle", "Email the latest (or a given) edition's EPUB to your Kindle.", send,

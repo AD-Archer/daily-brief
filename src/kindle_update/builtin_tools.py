@@ -1,17 +1,31 @@
 """Tiny keyless tools available to every agent as the "builtin" server.
 
 Anything that needs an account belongs in an MCP server, not here.
+
+web_search uses DuckDuckGo's plain HTML page (no key); results are cached in data/cache/search for a day, which
+also keeps replays for section reuse stable within the day. fetch_page returns a page's readable text (trafilatura).
 """
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import html
+import json
 import re
 import time
+from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
 
 import feedparser
 import httpx
+
+# Set by the newsroom to <project>/data/cache; None falls back to ./data/cache.
+CACHE_DIR: Path | None = None
+SEARCH_TTL = 24 * 3600
+USER_AGENT = "kindle-update/0.1 (self-hosted e-reader newspaper; personal daily digest)"
+DDG_URL = "https://html.duckduckgo.com/html/"
 
 _WMO = {
     0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "freezing fog",
@@ -75,6 +89,114 @@ async def read_rss(url: str, limit: int = 8, max_age_hours: int = 48) -> str:
     return "\n".join(out) if len(out) > 1 else f"No entries in the last {max_age_hours}h for {url}"
 
 
+def _cache_file(kind: str, key: str) -> Path:
+    base = (CACHE_DIR or Path("data") / "cache") / kind
+    return base / (hashlib.sha1(key.encode()).hexdigest()[:20] + ".json")
+
+
+def _cache_get(kind: str, key: str, ttl: int) -> Any:
+    f = _cache_file(kind, key)
+    try:
+        if time.time() - f.stat().st_mtime < ttl:
+            return json.loads(f.read_text())
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _cache_put(kind: str, key: str, data: Any) -> None:
+    f = _cache_file(kind, key)
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(data, ensure_ascii=False))
+    except OSError:
+        pass
+
+
+def _ddg_target(href: str) -> str:
+    """DuckDuckGo sometimes links through //duckduckgo.com/l/?uddg=<target>."""
+    if href.startswith("//"):
+        href = "https:" + href
+    u = urlparse(href)
+    if u.netloc.endswith("duckduckgo.com") and u.path.startswith("/l/"):
+        return unquote(parse_qs(u.query).get("uddg", [""])[0])
+    return href
+
+
+def parse_ddg(page: str) -> list[dict[str, str]]:
+    """Organic results (title, url, snippet) from DuckDuckGo's HTML results page; ads are dropped."""
+    from lxml import html as lh
+
+    if not page.strip():
+        return []
+    doc = lh.fromstring(page)
+    out = []
+    for r in doc.xpath('//div[contains(concat(" ", normalize-space(@class), " "), " result ")]'):
+        if "result--ad" in r.get("class", "") or r.xpath('.//*[contains(@class, "badge--ad")]'):
+            continue
+        a = r.xpath('.//a[contains(@class, "result__a")]')
+        if not a:
+            continue
+        url = _ddg_target(a[0].get("href") or "")
+        if not url.startswith(("http://", "https://")) or "duckduckgo.com/y.js" in url:
+            continue
+        snip = r.xpath('.//*[contains(@class, "result__snippet")]')
+        out.append({"title": " ".join(a[0].text_content().split()), "url": url,
+                    "snippet": " ".join(snip[0].text_content().split()) if snip else ""})
+    return out
+
+
+async def web_search(query: str, max_results: int = 6) -> str:
+    query = " ".join(str(query).split())[:300]
+    if not query:
+        return "TOOL ERROR: empty query"
+    max_results = max(1, min(int(max_results or 6), 10))
+    results = _cache_get("search", query.lower(), SEARCH_TTL)
+    if results is None:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as http:
+            r = await http.post(DDG_URL, data={"q": query, "kl": "us-en"})
+        if r.status_code != 200:
+            return f"TOOL ERROR: search failed (HTTP {r.status_code})"
+        results = parse_ddg(r.text)
+        if not results and ("anomaly" in r.text.lower() or "captcha" in r.text.lower()):
+            return "TOOL ERROR: the search engine is rate-limiting; try again later"
+        _cache_put("search", query.lower(), results)
+    if not results:
+        return f"No results for: {query}"
+    lines = [f"Search results for: {query}"]
+    for i, x in enumerate(results[:max_results], 1):
+        lines.append(f"{i}. {x['title']}\n   {x['url']}" + (f"\n   {x['snippet'][:240]}" if x["snippet"] else ""))
+    return "\n".join(lines)
+
+
+def extract_article(page: str, url: str) -> tuple[str, str]:
+    """(title, readable text) of an HTML page."""
+    import trafilatura
+
+    text = trafilatura.extract(page, url=url, include_comments=False, include_tables=False, favor_precision=True) or ""
+    meta = trafilatura.extract_metadata(page, default_url=url)
+    title = (getattr(meta, "title", None) or "") if meta else ""
+    return title.strip(), re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+async def fetch_page(url: str, max_chars: int = 6000) -> str:
+    if not str(url).startswith(("http://", "https://")):
+        return "TOOL ERROR: url must start with http:// or https://"
+    max_chars = max(500, min(int(max_chars or 6000), 20000))
+    async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as http:
+        r = await http.get(url)
+    if r.status_code != 200:
+        return f"TOOL ERROR: HTTP {r.status_code} for {url}"
+    if "html" not in r.headers.get("content-type", "html"):
+        return f"TOOL ERROR: not a web page ({r.headers.get('content-type')})"
+    title, text = await asyncio.to_thread(extract_article, r.text, str(r.url))
+    if not text:
+        return f"No readable text found at {url}"
+    if len(text) > max_chars:
+        text = text[:max_chars].rsplit(" ", 1)[0] + f"\n…[cut, {len(text) - max_chars} more chars]"
+    return f"{title}\n{r.url}\n\n{text}" if title else f"{r.url}\n\n{text}"
+
+
 BUILTIN_TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_weather",
@@ -103,5 +225,32 @@ BUILTIN_TOOLS: list[dict[str, Any]] = [
             "required": ["url"],
         },
         "fn": read_rss,
+    },
+    {
+        "name": "web_search",
+        "description": "Search the web (DuckDuckGo). Returns titles, URLs and short snippets; "
+                       "use fetch_page to read a result.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "max_results": {"type": "integer", "default": 6, "maximum": 10},
+            },
+            "required": ["query"],
+        },
+        "fn": web_search,
+    },
+    {
+        "name": "fetch_page",
+        "description": "The readable text of a web page (the article without menus or ads), with its title.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string"},
+                "max_chars": {"type": "integer", "default": 6000},
+            },
+            "required": ["url"],
+        },
+        "fn": fetch_page,
     },
 ]

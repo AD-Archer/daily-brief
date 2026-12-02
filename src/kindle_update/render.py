@@ -16,20 +16,104 @@ from markupsafe import Markup
 
 from .config import root
 from .cover import make_cover
-from .models import Edition
+from .models import Card, Edition
 from .store import open_store
 
 TEMPLATES = Path(__file__).parent / "templates"
 
 
+# Emoji and pictographic symbols never reach the page (the paper is text and photos only).
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U00002B00-\U00002BFF\uFE0E\uFE0F\u200D\u20E3]")
+# Line starts Markdown would turn into blocks: "#69 Foo" (a heading), "1. ", "- ", "* ", "+ ", "> ".
+_BLOCK_START = re.compile(r"^(\s*)(#|\d+(?=[.)]\s)|[-*+>](?=\s))")
+
+
+def plain(s: str | None) -> str:
+    """Card text with emoji and stray whitespace removed."""
+    return re.sub(r"[ \t]{2,}", " ", _EMOJI.sub("", s or "")).strip()
+
+
+def _demote_headings(text: str) -> str:
+    """Cards have their own titles: "## Heading" in a body becomes a bold line, "#69 Foo" stays literal."""
+    text = re.sub(r"^\s*#{1,6}\s+(.+?)\s*#*\s*$", r"\n**\1**\n", text, flags=re.M)
+    return re.sub(r"^(\s*)#", r"\1\\#", text, flags=re.M)
+
+
+def md_block(s: str | None) -> Markup:
+    html = md.markdown(_demote_headings(plain(s)), extensions=["tables"], output_format="xhtml")
+    html = re.sub(r"<table>", '<div class="table"><table>', html).replace("</table>", "</table></div>")
+    return Markup(html)
+
+
+def md_inline(s: str | None) -> Markup:
+    """One line of Markdown (a list item): emphasis and links only, never a heading, list or quote."""
+    text = plain(s).replace("\n", " ")
+    m = _BLOCK_START.match(text)
+    if m:  # "1. " keeps its number and escapes the dot; "#", "-", "*", "+", ">" are escaped themselves
+        mark = m.group(2)
+        text = m.group(1) + (mark + "\\" if mark.isdigit() else "\\" + mark) + text[m.end():]
+    html = md.markdown(text, output_format="xhtml").strip()
+    return Markup(re.sub(r"^<p>|</p>$", "", html))
+
+
 def _env(owner: str) -> Environment:
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html", "xml"]))
-    env.filters["md"] = lambda s: Markup(md.markdown(s or "", extensions=["tables"], output_format="xhtml"))
-    env.filters["mdinline"] = lambda s: Markup(re.sub(r"^<p>|</p>$", "", md.markdown(s or "", output_format="xhtml").strip()))
+    env.filters["md"] = md_block
+    env.filters["mdinline"] = md_inline
+    env.filters["plain"] = plain
     env.filters["slug"] = slug
+    env.filters["site"] = site
+    env.filters["clock"] = clock
+    env.globals["article"] = article
+    env.globals["page_groups"] = page_groups
+    env.globals["is_long"] = is_long
     env.globals["page_file"] = page_file
     env.globals["owner"] = owner
     return env
+
+
+LONG_READ = 1500  # characters of body that make a card a full article rather than a brief
+
+
+def is_long(c: Card) -> bool:
+    return len(c.body) >= LONG_READ
+
+
+def page_groups(secs: list[tuple[str, list[Card]]]) -> list[tuple[str, list[tuple[str, list[Card]]]]]:
+    """Split a page's sections for the web layout: runs of short sections flow in columns ("columns"),
+    a section carrying a full article gets its own row ("desk": the article beside its briefs)."""
+    out: list[tuple[str, list[tuple[str, list[Card]]]]] = []
+    for name, cards in secs:
+        kind = "desk" if any(is_long(c) for c in cards) else "columns"
+        if kind == "columns" and out and out[-1][0] == "columns":
+            out[-1][1].append((name, cards))
+        else:
+            out.append((kind, [(name, cards)]))
+    return out
+
+
+def article(body: str, keep: int = 3) -> dict[str, Any]:
+    """A long body split for the web: the opening paragraphs, the rest, and minutes to read."""
+    paras = [p for p in re.split(r"\n\s*\n", body or "") if p.strip()]
+    words = len((body or "").split())
+    if len(paras) <= keep + 1:
+        return {"head": body, "rest": "", "minutes": 0}
+    return {"head": "\n\n".join(paras[:keep]), "rest": "\n\n".join(paras[keep:]),
+            "minutes": max(1, round(words / 230))}
+
+
+def site(url: str) -> str:
+    """"https://www.bbc.co.uk/news/..." -> "bbc.co.uk"."""
+    return re.sub(r"^https?://", "", url or "").split("/")[0].removeprefix("www.")
+
+
+def clock(iso: str) -> str:
+    """"2026-12-02T06:31-05:00" -> "6:31 a.m."."""
+    try:
+        t = datetime.fromisoformat(iso)
+    except (TypeError, ValueError):
+        return ""
+    return f"{t:%-I:%M} {'a.m.' if t.hour < 12 else 'p.m.'}"
 
 
 def page_file(title: str, index: int) -> str:
@@ -72,7 +156,7 @@ def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
     ctx = {"ed": ed, "date_long": _date_long(ed)}
 
     html_path = out / "editions" / f"{ed.date}.html"
-    html_path.write_text(env.get_template("edition.html").render(**ctx, prefix="../"))
+    html_path.write_text(env.get_template("edition.html").render(**ctx))
 
     # Single-page approximation of the EPUB (same CSS) for previewing in a browser.
     (out / "editions" / f"{ed.date}.kindle.html").write_text(env.get_template("kindle_preview.html").render(
@@ -143,8 +227,14 @@ def render_indexes(cfg: dict[str, Any]) -> None:
             gen = datetime.strptime(ed.date, "%Y-%m-%d").astimezone()
         epub_file = out / "editions" / f"{ed.date}.epub"
         html_file = out / "editions" / f"{ed.date}.html"
+        hero = ed.hero
+        lead = ed.lead
         editions.append({
-            "date": ed.date, "headline": ed.headline, "dek": ed.dek,
+            "date": ed.date, "headline": ed.headline, "dek": ed.dek, "date_long": _date_long(ed),
+            "glance": lead.items if lead else [],
+            "hero": hero if hero and (out / "editions" / hero.image).exists() else None,
+            "pages": [t for t, _ in ed.pages() if t],
+            "has_epub": epub_file.exists(),
             "iso": gen.isoformat(), "rfc822": format_datetime(gen),
             "epub_size": epub_file.stat().st_size if epub_file.exists() else 0,
             "html": _body_only(html_file.read_text()) if html_file.exists() else "",

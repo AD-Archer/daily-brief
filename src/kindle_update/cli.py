@@ -1,6 +1,7 @@
 """kindle-update CLI.
 
-  kindle-update build [--only work,world] [--send]   research + write + render today's edition
+  kindle-update build [--only work,world] [--send] [--fresh]
+                                                     research + write + render today's edition
   kindle-update render [--date YYYY-MM-DD]           re-render a saved edition (no AI calls)
   kindle-update tools                                connect to MCP servers and list their tools
   kindle-update serve [--port 8080]                  serve the paper + settings UI (/settings/)
@@ -31,6 +32,7 @@ def main(argv: list[str] | None = None) -> None:
     b = sub.add_parser("build")
     b.add_argument("--only", help="comma-separated section slugs (file names without .md)")
     b.add_argument("--send", action="store_true", help="also email the EPUB to your Kindle")
+    b.add_argument("--fresh", action="store_true", help="rewrite every AI section (don't reuse unchanged ones)")
     r = sub.add_parser("render")
     r.add_argument("--date")
     sub.add_parser("tools")
@@ -57,7 +59,7 @@ def main(argv: list[str] | None = None) -> None:
         from .pipeline import build_edition
 
         only = [x.strip() for x in args.only.split(",")] if args.only else None
-        asyncio.run(build_edition(cfg, only, args.send))
+        asyncio.run(build_edition(cfg, only, args.send, fresh=args.fresh))
 
     elif args.cmd == "render":
         out = render_edition(cfg, load_edition(cfg, args.date))

@@ -17,6 +17,7 @@ import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from typing import Any
 
 from openai import AsyncOpenAI
@@ -461,7 +462,9 @@ version history.
         b = await body(request)
         only = b.get("only") or None
         try:
-            jobs.start("sections" if only else "build", "ui", {"only": only} if only else {"send": bool(b.get("send"))})
+            jobs.start("sections" if only else "build", "ui",
+                       {"only": only, "fresh": bool(b.get("fresh"))} if only
+                       else {"send": bool(b.get("send")), "fresh": bool(b.get("fresh"))})
         except JobBusy:
             return JSONResponse({"error": "A build is already running."}, status_code=409)
         except ValueError as e:
@@ -532,7 +535,7 @@ version history.
         return JSONResponse(r) if r else JSONResponse({"error": "no such run"}, status_code=404)
 
     def _run_params(source: dict[str, Any]) -> dict[str, Any]:
-        params = {k: source[k] for k in ("only", "send", "date", "name") if source.get(k) not in (None, "")}
+        params = {k: source[k] for k in ("only", "send", "fresh", "date", "name") if source.get(k) not in (None, "")}
         return params
 
     async def _trigger(name: str, trigger: str, params: dict[str, Any], wait: float) -> tuple[dict[str, Any], int]:
@@ -605,7 +608,8 @@ version history.
         allowed = b.get("jobs") or None
         if isinstance(allowed, str):
             allowed = [j.strip() for j in allowed.split(",") if j.strip()]
-        bad = [j for j in allowed or [] if j not in jobs.specs or jobs.specs[j].hidden]
+        bad = [j for j in allowed or [] if j not in ("clippings", "highlights")
+               and (j not in jobs.specs or jobs.specs[j].hidden)]
         if bad:
             return JSONResponse({"error": f"Unknown job: {', '.join(bad)}"}, status_code=400)
         token, digest, hint = auth.new_job_token()
@@ -738,6 +742,67 @@ version history.
         Route("/send", post_send, methods=["POST"]),
         Route("/export", get_export, methods=["GET"]),
     ] + ops_api
+
+    # --- paper engine: section health, read-later clippings, e-reader highlights (Readwise-compatible) ----------
+    from . import intake
+    from .health import section_health
+
+    def paper_today() -> datetime:
+        return datetime.now(ZoneInfo((cfg().get("paper") or {}).get("timezone", "UTC")))
+
+    async def get_section_health(request: Request) -> JSONResponse:
+        try:
+            days = max(1, min(int(request.query_params.get("days", 7)), 365))
+        except ValueError:
+            return JSONResponse({"error": "days must be a number"}, status_code=400)
+        return JSONResponse(await asyncio.to_thread(section_health, db, days, paper_today().date()))
+
+    async def save_clipping(url: str, note: str) -> JSONResponse:
+        try:
+            clip = await intake.add_clipping(db, root, url, note)
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        msg = f"Saved for the next paper: {clip['title'] or clip['url']}"
+        return JSONResponse({**clip, "message": msg + (f" (couldn't read the article: {clip['error']})" if clip["error"] else "")})
+
+    async def post_clipping(request: Request) -> JSONResponse:
+        b = await body(request)
+        return await save_clipping(str(b.get("url") or ""), str(b.get("note") or ""))
+
+    async def get_clipping_add(request: Request) -> JSONResponse:  # for share-sheet Shortcuts: ?url=&note=&token=
+        q = request.query_params
+        return await save_clipping(q.get("url", ""), q.get("note", ""))
+
+    async def get_clippings(request: Request) -> JSONResponse:
+        rows = await asyncio.to_thread(db.list_clippings, request.query_params.get("status") or None)
+        return JSONResponse({"clippings": [intake.clipping_summary(c) for c in rows]})
+
+    async def readwise_auth(_: Request) -> Response:
+        return Response(status_code=204)  # reached only with a valid token (or no ADMIN_TOKEN set)
+
+    async def readwise_highlights(request: Request) -> JSONResponse:
+        b = await body(request)
+        return JSONResponse(await asyncio.to_thread(intake.save_highlights, db, b))
+
+    async def get_highlights(request: Request) -> JSONResponse:
+        q = request.query_params
+        limit = int(q["limit"]) if q.get("limit", "").isdigit() else 200
+        rows = await asyncio.to_thread(db.list_highlights, q.get("book") or None, limit)
+        return JSONResponse({"highlights": rows})
+
+    api += [
+        Route("/health/sections", get_section_health, methods=["GET"]),
+        Route("/clippings", get_clippings, methods=["GET"]),
+        Route("/clippings", post_clipping, methods=["POST"]),
+        Route("/clippings/add", get_clipping_add, methods=["GET"]),
+        Route("/highlights", get_highlights, methods=["GET"]),
+        Route("/v2/auth", readwise_auth, methods=["GET"]),
+        Route("/v2/auth/", readwise_auth, methods=["GET"]),
+        Route("/v2/highlights", readwise_highlights, methods=["POST"]),
+        Route("/v2/highlights/", readwise_highlights, methods=["POST"]),
+    ]
+    # --- end paper engine ------------------------------------------------------------------------------------
+
     ui = Mount("/settings", StaticFiles(directory=DIST, html=True)) if DIST.exists() else Route("/settings/{p:path}", no_ui)
     routes = [
         Mount("/api", routes=api),
@@ -747,15 +812,31 @@ version history.
         ui,
         Mount("/", StaticFiles(directory=out_dir, html=True)),
     ]
-    return Starlette(routes=routes, middleware=[Middleware(AdminAuth, store=db)], lifespan=lifespan)
+    return Starlette(routes=routes, middleware=[Middleware(intake.TokenAliases), Middleware(AdminAuth, store=db)],
+                     lifespan=lifespan)
 
 
 JOB_RUN_PATH = re.compile(r"^/api/jobs/([a-z_]+)/run/?$")
 PUBLIC_API = ("/api/health",)
+# Besides starting jobs, job tokens may feed the intake endpoints; a token limited to some jobs needs the scope
+# named here in its list ("clippings" / "highlights") to use them.
+INTAKE_SCOPES = (("/api/clippings", "clippings"), ("/api/v2/", "highlights"))
+
+
+def token_scope(path: str, method: str) -> str | None:
+    """What a job token would need to be allowed to reach this path (None: job tokens can't)."""
+    if (m := JOB_RUN_PATH.match(path)) and method == "POST":
+        return m.group(1)
+    if method in ("GET", "POST"):
+        for prefix, scope in INTAKE_SCOPES:
+            if path.startswith(prefix) and not (path == "/api/clippings" and method == "GET"):
+                return scope
+    return None
 
 
 class AdminAuth(BaseHTTPMiddleware):
-    """/api and /mcp need the admin token (unless ADMIN_TOKEN=off). A job token may only start its jobs."""
+    """/api and /mcp need the admin token (unless ADMIN_TOKEN=off). A job token may only start its jobs and add
+    clippings/highlights."""
 
     def __init__(self, app, store=None):
         super().__init__(app)
@@ -766,9 +847,9 @@ class AdminAuth(BaseHTTPMiddleware):
         if path.startswith(("/api", "/mcp")) and path not in PUBLIC_API and auth.admin_token():
             given = auth.bearer(request.headers)
             if not auth.check_admin(given):
-                m = JOB_RUN_PATH.match(path)
-                allowed = bool(m and self.store is not None and request.method == "POST"
-                               and await asyncio.to_thread(auth.job_token_allows, self.store, given, m.group(1)))
+                scope = token_scope(path, request.method)
+                allowed = bool(scope and self.store is not None
+                               and await asyncio.to_thread(auth.job_token_allows, self.store, given, scope))
                 if not allowed:
                     return JSONResponse({"error": "unauthorized"}, status_code=401)
         return await call_next(request)

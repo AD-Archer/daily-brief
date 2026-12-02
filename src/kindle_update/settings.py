@@ -153,8 +153,15 @@ class SettingsStore:
             if not pid or pid in seen:
                 continue
             seen.add(pid)
-            clean.append({"id": pid, "title": str(p.get("title") or pid).strip(),
-                          **({"model": str(p["model"])} if p.get("model") else {})})
+            page = {"id": pid, "title": str(p.get("title") or pid).strip(),
+                    **({"model": str(p["model"])} if p.get("model") else {})}
+            for key in ("days", "lead_on"):  # "weekdays" | "weekends" | ["sat", …]; see conditions.py
+                if p.get(key) not in (None, "", [], "daily"):
+                    from .conditions import parse_days
+
+                    parse_days(p[key])  # raises ValueError for unknown days
+                    page[key] = p[key]
+            clean.append(page)
         if not clean:
             raise ValueError("The paper needs at least one page.")
         self.db.set_doc("pages", clean)

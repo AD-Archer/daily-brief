@@ -104,6 +104,29 @@ def test_middleware(store, admin):
     assert c.get("/api/settings", headers=bearer(token)).status_code == 401  # job tokens only start jobs
 
 
+def test_job_tokens_work_for_clipping_links(store, admin):
+    from kindle_update.intake import TokenAliases
+
+    async def ok(_):
+        return JSONResponse({"ok": True})
+
+    routes = [Route("/api/clippings/add", ok), Route("/api/clippings", ok, methods=["GET", "POST"]),
+              Route("/api/v2/highlights", ok, methods=["POST"])]
+    c = TestClient(Starlette(routes=routes, middleware=[Middleware(TokenAliases), Middleware(AdminAuth, store=store)]))
+    anyjob, d1, h1 = auth.new_job_token()
+    store.add_job_token("phone", d1, h1)
+    buildonly, d2, h2 = auth.new_job_token()
+    store.add_job_token("build", d2, h2, ["build"])
+    clip, d3, h3 = auth.new_job_token()
+    store.add_job_token("share sheet", d3, h3, ["clippings"])
+    assert c.get(f"/api/clippings/add?url=https://x.y&token={anyjob}").status_code == 200
+    assert c.get(f"/api/clippings/add?url=https://x.y&token={clip}").status_code == 200
+    assert c.get(f"/api/clippings/add?url=https://x.y&token={buildonly}").status_code == 401
+    assert c.get("/api/clippings", headers={"Authorization": f"Bearer {anyjob}"}).status_code == 401  # listing
+    assert c.post("/api/v2/highlights", headers={"Authorization": f"Token {anyjob}"}).status_code == 200
+    assert c.post("/api/v2/highlights", headers={"Authorization": f"Token {clip}"}).status_code == 401
+
+
 def test_middleware_off(store, monkeypatch):
     monkeypatch.setenv("ADMIN_TOKEN", "off")
     assert _app(store).get("/api/settings").status_code == 200

@@ -11,7 +11,7 @@ from .render import load_edition, paths, render_edition, save_edition
 
 
 async def build_edition(cfg: dict[str, Any], only: list[str] | None = None, send: bool = False,
-                        log: Callable[[str], None] = print) -> Edition:
+                        log: Callable[[str], None] = print, fresh: bool = False) -> Edition:
     """Build, save and render today's edition; alerts (ntfy) on failure, offline sources and when it's ready."""
     failovers: list[str] = []
 
@@ -22,7 +22,7 @@ async def build_edition(cfg: dict[str, Any], only: list[str] | None = None, send
 
     token = fallback.sink.set(on_failover)
     try:
-        ed = await _build(cfg, only, send, log, failovers)
+        ed = await _build(cfg, only, send, log, failovers, fresh)
     except (Exception, SystemExit) as e:
         await alerts.job_failed(cfg, "sections" if only else "build", str(e) or type(e).__name__)
         raise
@@ -35,14 +35,14 @@ async def build_edition(cfg: dict[str, Any], only: list[str] | None = None, send
 
 
 async def _build(cfg: dict[str, Any], only: list[str] | None, send: bool, log: Callable[[str], None],
-                 failovers: list[str]) -> Edition:
+                 failovers: list[str], fresh: bool = False) -> Edition:
     previous = None
     if only:
         try:
             previous = load_edition(cfg)
         except SystemExit:
             previous = None
-    ed = await Newsroom(cfg, log=log).build(only, previous)
+    ed = await Newsroom(cfg, log=log).build(only, previous, fresh=fresh)
     if not any(c.kind != "lead" for c in ed.cards):
         for n in ed.notes:
             log(f"note: {n}")

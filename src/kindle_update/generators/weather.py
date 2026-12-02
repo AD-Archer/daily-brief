@@ -284,9 +284,11 @@ async def build(ctx: GeneratorContext) -> list[Card]:
     for label, h in (("Morning", 8), ("Afternoon", 14), ("Evening", 19)):
         t, p = _hour(fc, today, h)
         if t is not None:
-            parts.append(f"{label} {round(t)}°" + (f" ({p}% rain)" if p and p >= 30 else ""))
-    body = [f"**{wear(d0, units)}**", " · ".join(parts),
-            f"Sunrise {d0['sunrise'][-5:]} · sunset {d0['sunset'][-5:]}"]
+            parts.append(f"{label if not parts else label.lower()} {round(t)}°"
+                         + (f" ({p}% chance of rain)" if p and p >= 30 else ""))
+    body = [f"**{wear(d0, units)}**", ", ".join(parts) + "." if parts else "",
+            f"Sunrise {d0['sunrise'][-5:]}, sunset {d0['sunset'][-5:]}."]
+    body = [b for b in body if b]
     if here["travel"]:
         dest_fc = fcs.get(here["to"])
         dd = _day(dest_fc, today + timedelta(days=1)) if dest_fc else None
