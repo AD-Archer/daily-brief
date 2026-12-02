@@ -252,6 +252,7 @@ p, li { text-wrap: pretty; }
 .archive-list .what a:hover { text-decoration: underline; }
 .archive-list .what p { margin: 2px 0 0; color: var(--ink-soft); font-size: .95rem; }
 .archive-list .get a { color: var(--muted); font-size: .9rem; display: inline-flex; min-height: 44px; align-items: center; }
+.archive-list .get a + a { margin-left: 16px; }
 @media (max-width: 640px) {
   .archive-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .archive-list .when { grid-column: 1 / -1; }

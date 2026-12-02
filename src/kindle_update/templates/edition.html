@@ -27,6 +27,9 @@
     </ul>
     <ul class="bar-tools">
       <li><a href="{{ ed.date }}.epub" download>EPUB</a></li>
+      {%- if has_pdf %}
+      <li><a href="{{ ed.date }}.pdf">PDF</a></li>
+      {%- endif %}
       <li><a href="../index.html">Archive</a></li>
     </ul>
   </div>
@@ -78,6 +81,7 @@
   <footer class="colophon">
     <p>{% if ed.generated_at | clock %}Printed at {{ ed.generated_at | clock }} {% endif %}
       Also as an <a href="{{ ed.date }}.epub" download>EPUB for your e-reader</a>,
+      {%- if has_pdf %} a <a href="{{ ed.date }}.pdf">PDF to print</a>,{% endif %}
       in <a href="../feed.xml">RSS</a> and on <a href="../opds.xml">OPDS</a>.</p>
   </footer>
 </main>

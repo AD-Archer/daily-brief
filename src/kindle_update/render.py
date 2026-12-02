@@ -183,12 +183,14 @@ def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
     shutil.copy(TEMPLATES / "style.css", out / "style.css")
     ctx = {"ed": ed, "date_long": _date_long(ed), "lang": language(cfg)}
 
-    html_path = out / "editions" / f"{ed.date}.html"
-    html_path.write_text(env.get_template("edition.html").render(**ctx))
-
     # Single-page approximation of the EPUB (same CSS) for previewing in a browser.
     (out / "editions" / f"{ed.date}.kindle.html").write_text(env.get_template("kindle_preview.html").render(
         **ctx, epub_css=Markup((TEMPLATES / "epub.css").read_text())))
+
+    # The PDF first, so the web edition only links to it when it was made.
+    pdf_path = write_pdf(cfg, env, ed, ctx, out / "editions" / f"{ed.date}.pdf")
+    html_path = out / "editions" / f"{ed.date}.html"
+    html_path.write_text(env.get_template("edition.html").render(**ctx, has_pdf=bool(pdf_path)))
 
     # The cover doubles as the OPDS thumbnail, so KOReader shows it in the catalog before downloading.
     hero = ed.hero
@@ -201,7 +203,6 @@ def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
     _write_epub(env, ed, ctx, epub_path, cover, ctx["lang"])
 
     result = {"html": html_path, "epub": epub_path}
-    pdf_path = write_pdf(cfg, env, ed, ctx, out / "editions" / f"{ed.date}.pdf")
     if pdf_path:
         result["pdf"] = pdf_path
 
@@ -278,6 +279,7 @@ def render_indexes(cfg: dict[str, Any]) -> None:
             gen = datetime.strptime(ed.date, "%Y-%m-%d").astimezone()
         epub_file = out / "editions" / f"{ed.date}.epub"
         html_file = out / "editions" / f"{ed.date}.html"
+        pdf_file = out / "editions" / f"{ed.date}.pdf"
         hero = ed.hero
         lead = ed.lead
         editions.append({
@@ -288,6 +290,8 @@ def render_indexes(cfg: dict[str, Any]) -> None:
             "has_epub": epub_file.exists(),
             "iso": gen.isoformat(), "rfc822": format_datetime(gen),
             "epub_size": epub_file.stat().st_size if epub_file.exists() else 0,
+            "has_pdf": pdf_file.exists(), "pdf_size": pdf_file.stat().st_size if pdf_file.exists() else 0,
+            "has_cover": (out / "editions" / f"{ed.date}.cover.jpg").exists(),
             "html": _body_only(html_file.read_text()) if html_file.exists() else "",
         })
     title = paper.get("title", "The Daily Brief")

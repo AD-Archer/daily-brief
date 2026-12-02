@@ -28,6 +28,7 @@
       <ul class="actions">
         <li><a class="button primary" href="editions/{{ e.date }}.html">Read today's paper</a></li>
         {% if e.has_epub %}<li><a class="button" href="editions/{{ e.date }}.epub" download>Download EPUB</a></li>{% endif %}
+        {% if e.has_pdf %}<li><a class="button" href="editions/{{ e.date }}.pdf">Print PDF</a></li>{% endif %}
       </ul>
       {% if e.glance %}
       <div class="glance">
@@ -53,7 +54,8 @@
         <span class="when">{{ e.date_long }}</span>
         <span class="what"><a href="editions/{{ e.date }}.html">{{ e.headline | plain }}</a>
           {% if e.dek %}<p>{{ e.dek | plain }}</p>{% endif %}</span>
-        <span class="get">{% if e.has_epub %}<a href="editions/{{ e.date }}.epub" download aria-label="EPUB of {{ e.date_long }}">EPUB</a>{% endif %}</span>
+        <span class="get">{% if e.has_epub %}<a href="editions/{{ e.date }}.epub" download aria-label="EPUB of {{ e.date_long }}">EPUB</a>{% endif %}
+          {%- if e.has_pdf %}<a href="editions/{{ e.date }}.pdf" aria-label="PDF of {{ e.date_long }}">PDF</a>{% endif %}</span>
       </li>
     {% endfor %}
     </ul>

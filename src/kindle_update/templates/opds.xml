@@ -15,6 +15,13 @@
     <dc:language>en</dc:language>
     <summary>{{ e.headline }}{% if e.dek %}. {{ e.dek }}{% endif %}</summary>
     <link rel="http://opds-spec.org/acquisition" href="{{ base }}/editions/{{ e.date }}.epub" type="application/epub+zip"/>
+    {%- if e.has_pdf %}
+    <link rel="http://opds-spec.org/acquisition" href="{{ base }}/editions/{{ e.date }}.pdf" type="application/pdf"/>
+    {%- endif %}
+    {%- if e.has_cover %}
+    <link rel="http://opds-spec.org/image" href="{{ base }}/editions/{{ e.date }}.cover.jpg" type="image/jpeg"/>
+    <link rel="http://opds-spec.org/image/thumbnail" href="{{ base }}/editions/{{ e.date }}.cover.jpg" type="image/jpeg"/>
+    {%- endif %}
     <link rel="alternate" href="{{ base }}/editions/{{ e.date }}.html" type="text/html"/>
   </entry>
   {% endfor %}

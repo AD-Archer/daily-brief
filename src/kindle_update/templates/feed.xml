@@ -14,6 +14,10 @@
     <description>{{ e.dek }}</description>
     <content:encoded>{{ e.html }}</content:encoded>
     <enclosure url="{{ base }}/editions/{{ e.date }}.epub" length="{{ e.epub_size }}" type="application/epub+zip"/>
+    {%- if e.has_pdf %}
+    {#- RSS allows one <enclosure>; the PDF rides along as an Atom enclosure link, which most readers list too. #}
+    <atom:link rel="enclosure" href="{{ base }}/editions/{{ e.date }}.pdf" length="{{ e.pdf_size }}" type="application/pdf"/>
+    {%- endif %}
   </item>
   {% endfor %}
 </channel>
