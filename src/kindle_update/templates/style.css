@@ -208,6 +208,8 @@ p, li { text-wrap: pretty; }
 /* Photos: never taller than a screenful, captions small and close. */
 .photo { margin: 4px 0 14px; }
 .photo img { display: block; width: 100%; height: auto; max-height: 24rem; object-fit: cover; background: var(--tint); }
+/* Comic strips and charts are never cropped: show the whole image. */
+.photo img[src*="/full-"], .photo img[src*="/chart-"] { max-height: none; object-fit: contain; }
 .caption { margin: 6px 0 0; font-size: .82rem; line-height: 1.4; color: var(--muted); }
 @media (prefers-color-scheme: dark) { .photo img { filter: brightness(.88) contrast(1.05); } }
 
