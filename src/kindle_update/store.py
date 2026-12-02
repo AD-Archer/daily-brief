@@ -426,6 +426,13 @@ class Store:
                 "ORDER BY status = 'pending', id LIMIT ?", (date, limit)).fetchall()
         return [dict(r) for r in rows]
 
+    def update_clipping(self, cid: int, **fields: str) -> None:
+        cols = [k for k in fields if k in ("url", "note", "title", "site", "text", "image", "error")]
+        if cols:
+            with self._tx(write=True) as db:
+                db.execute(f"UPDATE clippings SET {', '.join(f'{k} = ?' for k in cols)} WHERE id = ?",
+                           (*(fields[k] for k in cols), cid))
+
     def mark_clippings_delivered(self, ids: list[int], date: str) -> None:
         with self._tx(write=True) as db:
             db.executemany("UPDATE clippings SET status = 'delivered', delivered_on = ? WHERE id = ?",

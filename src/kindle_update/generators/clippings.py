@@ -78,6 +78,15 @@ async def build(ctx: GeneratorContext) -> list[Card]:
     store = ctx.state.store
     date = ctx.now.strftime("%Y-%m-%d")
     clips = store.clippings_for_edition(date, int(ctx.options.get("max_per_edition", 3)))
+    for c in clips:  # couldn't be read when it was sent (site down, timeout): try once more
+        if not c.get("text") and getattr(ctx, "project_root", None):
+            from ..intake import fetch_clipping
+
+            art = await fetch_clipping(c["url"], ctx.project_root)
+            if art["text"]:
+                fields = {k: art[k] for k in ("title", "site", "text", "error")} | {"image": art["image"] or c["image"]}
+                store.update_clipping(c["id"], **fields)
+                c.update(fields)
     cards = [clipping_card(c, ctx.section, int(ctx.options.get("max_words", 2500)), bool(ctx.options.get("photos", True)))
              for c in clips]
     store.mark_clippings_delivered([c["id"] for c in clips if c["status"] == "pending"], date)

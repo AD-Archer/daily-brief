@@ -14,6 +14,7 @@ the normal API auth checks them exactly like any other bearer token.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from pathlib import Path
 from typing import Any
@@ -38,18 +39,20 @@ async def fetch_clipping(url: str, project_root: Path) -> dict[str, str]:
     async with new_http() as http:
         try:
             r = await http.get(url)
-            r.raise_for_status()
+            if r.status_code != 200:
+                out["error"] = f"HTTP {r.status_code}"
+                return out
             out["url"] = str(r.url)
             out["site"] = _site(out["url"])
             if "html" in r.headers.get("content-type", "html"):
-                out["title"], out["text"] = extract_article(r.text, out["url"])
+                out["title"], out["text"] = await asyncio.to_thread(extract_article, r.text, out["url"])
             if not out["text"]:
                 out["error"] = "no readable text found"
         except Exception as e:  # noqa: BLE001
-            out["error"] = f"{type(e).__name__}: {e}"[:300]
-        if not out["error"].startswith(("HTTPStatusError", "ConnectError")):
-            images = ImageStore(root / "data" / "cache" / "img", root / "output" / "editions" / "img", http)
-            out["image"] = await images.og_image(out["url"]) or ""
+            out["error"] = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"[:200]
+            return out
+        images = ImageStore(root / "data" / "cache" / "img", root / "output" / "editions" / "img", http)
+        out["image"] = await images.og_image(out["url"]) or ""
     return out
 
 
