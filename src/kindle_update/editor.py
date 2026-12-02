@@ -33,6 +33,7 @@ from .agent import chat, parse_json, run_agent
 from .conditions import ConditionContext, days_match, describe_days, evaluate, is_weekend, parse_days, validate
 from .config import role_model, root
 from .generators import GeneratorContext, GeneratorState, available_generators
+from .health import SLOW_SECONDS
 from .images import ImageStore, new_http
 from .markers import mark_changes
 from .mcp_hub import MCPHub
@@ -41,7 +42,6 @@ from .reuse import config_hash, dated_args, record, replay
 from .store import Store, open_store
 
 DEFAULT_PAGES = [{"id": "main", "title": "The Paper"}]
-SLOW_SECONDS = 120  # a section run longer than this is flagged as slow in the health report
 
 
 @dataclass
