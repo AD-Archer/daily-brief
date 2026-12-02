@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import date, timedelta
 
 import pytest
@@ -52,8 +53,10 @@ def test_backup_and_restore_round_trip(tmp_path):
     store = Store(tmp_path / "data" / "paper.db")
     store.set_config_text("paper:\n  title: Before\n")
     folder = tmp_path / "data" / "backups"
+    running = store.start_job_run("backup", "api")  # in the snapshot as running
     snap = db_backups.backup_now(store.path, folder, date(2026, 12, 1))
     assert snap.name == "paper-2026-12-01.db" and db_backups.check(snap) == store.schema_version()
+    assert sorted(p.name for p in folder.iterdir()) == ["paper-2026-12-01.db"]  # no -wal/-shm files
 
     store.set_config_text("paper:\n  title: After\n")
     tid = store.add_job_token("phone", "hash-new", "kut_abcd…")
@@ -64,6 +67,8 @@ def test_backup_and_restore_round_trip(tmp_path):
     assert "After" in Store(safety).config_text()
     # tokens are kept as they are now, not as they were in the snapshot
     assert [t["id"] for t in store.job_tokens()] == [tid]
+    assert store.job_run(running)["status"] == "interrupted"
+    assert sqlite3.connect(store.path).execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     names = [b["name"] for b in db_backups.list_backups(folder)]
     assert "paper-2026-12-01.db" in names and info["safety_backup"] in names
 

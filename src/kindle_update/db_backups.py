@@ -35,6 +35,7 @@ def snapshot(db_file: Path, dest: Path) -> Path:
         out = sqlite3.connect(tmp)
         try:
             src.backup(out)
+            out.execute("PRAGMA journal_mode=DELETE")  # one self-contained file, no -wal/-shm beside it
         finally:
             out.close()
     finally:
@@ -126,7 +127,8 @@ def restore(store: Store, backup: Path) -> dict[str, Any]:
             dst.close()
     finally:
         src.close()
-    Store(store.path)  # bring an older snapshot's schema up to date
+    Store(store.path)  # bring an older snapshot's schema up to date (and back to WAL mode)
     store.replace_job_tokens(tokens)
+    store.interrupt_job_runs()  # runs that were going when the snapshot was taken
     rotate(folder)
     return {"restored": backup.name, "schema_version": version, "safety_backup": safety.name}
