@@ -123,7 +123,7 @@ class Designer:
         }
 
     async def _ask(self, prompt: str) -> dict[str, Any]:
-        resp = await chat(self.client, model=self.model, messages=[{"role": "user", "content": prompt}])
+        resp = await chat(self.client, role="designer", model=self.model, messages=[{"role": "user", "content": prompt}])
         return parse_json(resp.choices[0].message.content or "{}")
 
     async def suggest(self) -> list[dict[str, Any]]:

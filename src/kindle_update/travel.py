@@ -43,7 +43,7 @@ def _weather_options(cfg: dict[str, Any]) -> dict[str, Any]:
     return dict(WEATHER_DEFAULTS)
 
 
-def _flight_stays(events: list[dict[str, Any]], opts: dict[str, Any], tz) -> list[dict[str, Any]]:
+def _flights(events: list[dict[str, Any]], opts: dict[str, Any], tz) -> list[dict[str, Any]]:
     places = opts.get("places") or {}
     flights = []
     for e in events:
@@ -52,7 +52,11 @@ def _flight_stays(events: list[dict[str, Any]], opts: dict[str, Any], tz) -> lis
         if m and s and en:
             flights.append({"dest": _match_place(m.group(1), places) or m.group(1).strip(), "dep": s, "arr": en,
                             "summary": e.get("summary", "")})
-    flights.sort(key=lambda f: f["dep"])
+    return sorted(flights, key=lambda f: f["dep"])
+
+
+def _flight_stays(events: list[dict[str, Any]], opts: dict[str, Any], tz) -> list[dict[str, Any]]:
+    flights = _flights(events, opts, tz)
     gap = timedelta(hours=float(opts.get("connection_hours", 12)))
     stays = []
     for i, f in enumerate(flights):
@@ -98,7 +102,7 @@ async def _model_stays(cfg: dict[str, Any], events: list[dict[str, Any]], opts: 
     paper = cfg.get("paper") or {}
     prompt = EXTRACT.format(today=today.isoformat(), owner=paper.get("owner", "the reader"), home=opts["home"],
                             days=days, events="\n".join(rows[:300]))
-    resp = await chat(client, model=model, messages=[{"role": "user", "content": prompt}])
+    resp = await chat(client, role="utility", model=model, messages=[{"role": "user", "content": prompt}])
     data = parse_json(resp.choices[0].message.content or "{}")
     out = []
     for s in data.get("stays", []):
@@ -164,6 +168,10 @@ async def scan(cfg: dict[str, Any], days: int = 60, log=print) -> dict[str, Any]
         added += 1
     data["stays"] = [s for s in stays if s["to"] >= (now.date() - timedelta(days=30)).isoformat()]
     data["last_scan"] = now.isoformat(timespec="minutes")
+    # Departure times, so the scheduler can build the paper before you leave (travelplan.py).
+    data["flights"] = [{"dep": f["dep"].isoformat(timespec="minutes"), "arr": f["arr"].isoformat(timespec="minutes"),
+                        "dest": f["dest"], "summary": f["summary"]}
+                       for f in _flights(events, opts, tz) if f["dep"] >= now - timedelta(days=1)]
     save_itinerary(cfg, data)
     return {"events": len(events), "detected": added, "stays": data["stays"], "last_scan": data["last_scan"]}
 
@@ -187,7 +195,7 @@ def set_stay(cfg: dict[str, Any], stay_id: str | None, changes: dict[str, Any]) 
             data["stays"].remove(stay)
             save_itinerary(cfg, data)
             return {"deleted": stay_id}
-        for k in ("place", "from", "to", "note"):
+        for k in ("place", "from", "to", "note", "depart"):
             if k in changes and changes[k] is not None:
                 stay[k] = str(changes[k])
         if changes.get("status") in ("confirmed", "dismissed", "detected", "edited"):

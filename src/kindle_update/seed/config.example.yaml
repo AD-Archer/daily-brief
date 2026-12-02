@@ -55,7 +55,18 @@ delivery:
     smtp_user: ${SMTP_USER}
     smtp_password: ${SMTP_PASSWORD}
 
-# When the server (kindle-update serve) runs things on its own, in the paper's timezone.
+# When the server (kindle-update serve) runs things on its own, in plain English ("weekdays 6:30, weekends 8:00",
+# "sun 18:00", "1st of the month 8:00", "off"). Times are local: the paper's timezone, or where you are when traveling.
 schedule:
-  build: "06:30"            # daily edition (sent to the Kindle if delivery is on); "" to turn off
-  travel_scan: ""           # weekly calendar scan for trips, e.g. "sun 18:00" (needs a calendar MCP server)
+  build: "06:30"            # daily edition (sent to the Kindle if delivery is on); "off" to turn off
+  travel_scan: "off"        # calendar scan for trips, e.g. "sun 18:00" (needs a calendar MCP server)
+  backup: "every day at 3:00"   # database snapshot to data/backups (keeps 14 daily + 8 weekly)
+
+# Push alerts through ntfy (off until a URL is set), e.g. NTFY_URL=https://ntfy.sh/<a private topic> in .env.
+# alerts:
+#   ntfy:
+#     url: ${NTFY_URL}
+#     on_failure: true
+#     on_source_offline: true
+#     on_model_failover: true
+#     on_ready: true

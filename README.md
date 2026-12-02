@@ -33,10 +33,15 @@ them as `${VAR}`. `output/` only holds rendered files and can be rebuilt with `k
 - **First start**: if the database is empty, it imports an existing `config.yaml`, `sections/`, `data/editions/`,
   `data/state/` and the old `data/history.git` (history included). Those files are left in place but no longer read.
   With nothing to import, a new paper starts from the examples in `src/kindle_update/seed/`.
-- **Backup**: `kindle-update export DIR` writes everything out as plain files (YAML/Markdown/JSON, history as
-  `data/history.jsonl`); `GET /api/export` returns the same as a zip. Or copy `data/paper.db` while the server is stopped.
-- **Restore**: `kindle-update import-files DIR` loads an export (or the old file layout) into an empty database;
-  add `--replace` to wipe the current one first.
+- **Backup**: the server snapshots the database every night (the `backup` job, default `every day at 3:00`) to
+  `data/backups/paper-YYYY-MM-DD.db` with SQLite's online backup, keeping 14 daily and 8 weekly snapshots.
+  `GET /api/backups` lists them, `POST /api/backups` takes one now. `kindle-update export DIR` writes everything out
+  as plain files (YAML/Markdown/JSON, history as `data/history.jsonl`); `GET /api/export` returns the same as a zip,
+  and the `export` job writes one to `data/backups/exports/`.
+- **Restore**: `POST /api/backups/restore {"name": "paper-2026-12-01.db"}` swaps in a snapshot while the server
+  runs (the current database is snapshotted first as `…-pre-restore.db`; job tokens stay as they are now).
+  `kindle-update import-files DIR` loads an export (or the old file layout) into an empty database; add `--replace`
+  to wipe the current one first.
 
 ## Settings UI
 
@@ -65,14 +70,97 @@ claude mcp add --transport http daily-brief http://<server>:8080/mcp/      # add
 # or locally over stdio:  kindle-update mcp
 ```
 
-`serve` also runs the schedule from `config.yaml` (`schedule.build`, `schedule.travel_scan`), so no cron is needed.
-
 Models can be split by job (AI model tab): reporters, front-page editor, section designer, and a small/cheap model
 for chores like commit messages. Pages and sections can pick their own model too.
 
 Values written as `${VAR}` in the settings are edited in `.env` (secrets are write-only); saving keeps the YAML's
-comments. If the server is reachable beyond your LAN, set `ADMIN_TOKEN` in `.env` to lock the `/api` (the paper and
-feeds stay public for e-readers).
+comments.
+
+## Running it: jobs, schedules, alerts
+
+`serve` runs everything on its own schedule, so no cron is needed. Each job has a plain-English schedule under
+`schedule:` in the settings (`PUT /api/jobs/<job>/schedule {"schedule": "..."}` checks and saves one):
+
+```yaml
+schedule:
+  build: "weekdays 6:30, weekends 8:00"   # the morning paper (sent to the Kindle when delivery is on)
+  travel_scan: "sun 18:00"
+  backup: "every day at 3:00"              # the default when not set
+  send: "off"
+  export: "1st of the month 8:00"
+```
+
+Understood: `06:30`, `6:30pm`, `noon`, `every day at 6:30`, `weekdays`, `weekends`, `mon-fri`, `mon, wed and fri`,
+`every day at 6:30 except sundays`, `1st of the month`, `the 1st and 15th`, `last day of the month`,
+`first monday of the month`, `every 6 hours`, `hourly`, `off`. When two parts cover the same day, the more specific
+one wins: `every day at 6:30, sundays 9:00` builds at 9:00 on Sundays. `POST /api/jobs/schedule/preview
+{"job": "build", "schedule": "..."}` shows what a schedule means and its next runs.
+
+**Travel-aware**: the build follows the reviewed itinerary. While you're away, times are local to where you are
+(the place's timezone comes from the weather generator's Open-Meteo geocoding). On a day you fly, the build runs at
+least 90 minutes before the first departure if that's earlier than usual (connections don't count). `GET /api/jobs`
+shows each job's schedule, last and next run, and `travel.effective_timezone` for today.
+
+**Jobs** (`GET /api/jobs`, runs at `GET /api/jobs/runs`): `build`, `sections` (`only=slug,slug`), `send`,
+`travel_scan`, `backup`, `export`. Every run is recorded with its trigger (schedule, ui, api, mcp), status, log tail
+and error. Start one from anywhere with a **job token** (separate from the admin token; create one with
+`POST /api/jobs/tokens {"name": "iPhone", "jobs": ["build"]}`, it's shown once; list with `GET /api/jobs/tokens`,
+revoke with `DELETE /api/jobs/tokens/<id>`):
+
+```sh
+curl -X POST -H "Authorization: Bearer kut_…" "http://<server>:8080/api/jobs/build/run?wait=30"
+# a one-tap bookmark / iOS Shortcut ("Get contents of URL"); add &format=json for JSON, &wait=20 to wait for it
+http://<server>:8080/run/build?token=kut_…
+http://<server>:8080/run/sections?only=45-sports&token=kut_…
+```
+
+A job token also works for the clipping link and KOReader highlights below (scope names `clippings`, `highlights`).
+
+**Backup models**: when a model fails with an error another model could avoid (5xx, 429, 402, timeouts, unknown
+model, no tool support), the next one in its role's list answers instead. The build log and the section's notes
+say which model answered.
+
+```yaml
+llm:
+  fallbacks:
+    reporter: [openai/gpt-5-mini, google/gemini-2.5-flash]
+    default: [openai/gpt-5-mini]          # after the role's own list, for every role
+```
+
+With nothing set, reporters and the designer fall back to models that passed the tool-calling test in the AI model tab.
+
+**Alerts** via [ntfy](https://ntfy.sh) (off until a URL is set; `POST /api/alerts/test` sends a test):
+
+```yaml
+alerts:
+  ntfy:
+    url: ${NTFY_URL}            # e.g. https://ntfy.sh/your-private-topic, set in .env
+    token: ${NTFY_TOKEN}        # optional, for protected topics
+    on_failure: true            # a build or another job failed
+    on_source_offline: true     # an MCP server was unreachable during a build (once a day per server)
+    on_model_failover: true     # a backup model had to answer
+    on_ready: true              # "The Daily Brief is ready" with the headline
+```
+
+## Security
+
+`/api` and `/mcp` need `Authorization: Bearer <ADMIN_TOKEN>`. If `.env` has no `ADMIN_TOKEN` on first start, the
+server makes one and writes it there (it only says that it did, and where; the editor asks for it once). For a
+server only you can reach, `ADMIN_TOKEN=off` turns the check off; the server then warns in its log (and in
+`security.warning` from `GET /api/settings` and `/api/jobs`) if it listens beyond localhost or a private network.
+The paper, `/editions`, the feeds and `GET /api/health` stay public, so e-readers and health checks work.
+
+## Docker
+
+```sh
+docker compose up -d --build                         # http://<host>:8080/  (editor at /settings/)
+docker compose exec paper grep ADMIN_TOKEN /paper/.env   # the generated admin token
+```
+
+The image builds the editor with Node, then installs the app with uv into a slim Python image and runs as a non-root
+user on port 8080. Everything the paper keeps (`data/paper.db`, `data/backups/`, `output/` and `.env`) lives in the
+named volume `paper` at `/paper`. Set `TZ` and the `LLM_*` values in `docker-compose.yml` (or a `.env` next to it);
+values saved in the editor go to `/paper/.env` and win over those. The health check calls `/api/health`.
 
 The UI's source is in `web/`. Build it once with `cd web && npm install && npm run build` (output goes to
 `src/kindle_update/webui/dist`). For UI development, run `kindle-update serve` and `npm run dev` (Vite on :5173 proxies
@@ -81,13 +169,8 @@ to :8080).
 On the e-reader:
 - **KOReader**: add an OPDS catalog pointing at `http://<server>:8080/opds.xml`, or use the RSS feed `feed.xml`.
 - **Kindle (stock)**: `kindle-update build --send` emails the EPUB to your `@kindle.com` address
-  (add the SMTP sender to Amazon's *Approved Personal Document E-mail List*).
-
-Daily, until it moves into Docker:
-
-```cron
-30 6 * * *  cd /path/to/kindle-update && uv run kindle-update build --send >> build.log 2>&1
-```
+  (add the SMTP sender to Amazon's *Approved Personal Document E-mail List*). Scheduled builds send it
+  automatically when delivery is on.
 
 ## Making it yours
 
@@ -130,7 +213,7 @@ AI sections can search the web without a key: the built-in `web_search` and `fet
 
 - **Save an article** for the next paper: `POST /api/clippings` with `{"url": "...", "note": "optional"}`, or from an
   iOS Shortcut (share sheet, "Get contents of URL"):
-  `http://<server>:8080/api/clippings/add?url=<Shortcut Input>&token=<ADMIN_TOKEN>`. The article is fetched right
+  `http://<server>:8080/api/clippings/add?url=<Shortcut Input>&token=<a job token>` (or the admin token). The article is fetched right
   away and printed in full by a section with `generator: clippings` (options: `max_per_edition`, `max_words`).
 - **KOReader highlights**: KOReader's Exporter plugin can send highlights to Readwise, and this server speaks that
   API. KOReader has the Readwise address built in, so point it here once by editing

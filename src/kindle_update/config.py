@@ -50,6 +50,9 @@ def load_config(path: str | Path = "config.yaml") -> dict[str, Any]:
     text = open_store(root, config_file=path).config_text() or ""
     cfg = _expand(yaml.safe_load(text) or {})
     cfg["_root"] = str(root)
+    from .fallback import configure
+
+    configure(cfg)  # agent.chat() picks backup models from the latest settings
     return cfg
 
 

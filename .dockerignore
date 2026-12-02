@@ -1,0 +1,14 @@
+.git
+.venv
+.env
+.claude
+.pytest_cache
+.ruff_cache
+**/__pycache__
+config.yaml
+data/
+output/
+secrets/
+sections/
+web/node_modules
+src/kindle_update/webui/dist

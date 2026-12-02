@@ -134,6 +134,32 @@ MIGRATIONS: list[str] = [
         UNIQUE (book_title, text, location)
     );
     """,
+    # Operations: a record of every job run, and hashed tokens for remote job triggers (IF NOT EXISTS, like above).
+    """
+    CREATE TABLE IF NOT EXISTS job_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job TEXT NOT NULL,
+        trigger TEXT NOT NULL,
+        params TEXT NOT NULL DEFAULT '{}',
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        status TEXT NOT NULL,
+        log_tail TEXT NOT NULL DEFAULT '',
+        error TEXT,
+        result TEXT
+    );
+    CREATE INDEX IF NOT EXISTS job_runs_by_job ON job_runs(job, id);
+    CREATE TABLE IF NOT EXISTS job_tokens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        hint TEXT NOT NULL,
+        jobs TEXT,
+        created_at TEXT NOT NULL,
+        last_used_at TEXT,
+        revoked_at TEXT
+    );
+    """,
 ]
 
 
@@ -567,6 +593,102 @@ class Store:
             r = db.execute("SELECT after FROM changes WHERE path = ? AND changeset_seq <= ? "
                            "ORDER BY changeset_seq DESC LIMIT 1", (path, seq)).fetchone()
         return r[0] if r else None
+
+    # --- operations: job runs and trigger tokens ------------------------------------------------------------
+
+    def start_job_run(self, job: str, trigger: str, params: dict[str, Any] | None = None,
+                      status: str = "running") -> int:
+        with self._tx(write=True) as db:
+            cur = db.execute("INSERT INTO job_runs (job, trigger, params, started_at, status) VALUES (?, ?, ?, ?, ?)",
+                             (job, trigger, _json(params or {}), now_iso(), status))
+            return int(cur.lastrowid)
+
+    def finish_job_run(self, run_id: int, status: str, log_tail: str = "", error: str | None = None,
+                       result: Any = None, keep: int = 1000, job: str | None = None, trigger: str | None = None,
+                       started_at: str | None = None) -> None:
+        with self._tx(write=True) as db:
+            res = None if result is None else _json(result)
+            cur = db.execute("UPDATE job_runs SET finished_at = ?, status = ?, log_tail = ?, error = ?, result = ? "
+                             "WHERE id = ?", (now_iso(), status, log_tail, error, res, run_id))
+            if not cur.rowcount and job:  # the row vanished (a database restore ran): record the run again
+                db.execute("INSERT INTO job_runs (job, trigger, params, started_at, finished_at, status, log_tail, "
+                           "error, result) VALUES (?, ?, '{}', ?, ?, ?, ?, ?, ?)",
+                           (job, trigger or "api", started_at or now_iso(), now_iso(), status, log_tail, error, res))
+            db.execute("DELETE FROM job_runs WHERE id <= (SELECT MAX(id) FROM job_runs) - ?", (keep,))
+
+    def interrupt_job_runs(self) -> int:
+        """Mark runs left 'running' by a previous process as interrupted."""
+        with self._tx(write=True) as db:
+            return db.execute("UPDATE job_runs SET status = 'interrupted', finished_at = ? WHERE status = 'running'",
+                              (now_iso(),)).rowcount
+
+    @staticmethod
+    def _job_run_row(r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        d["params"] = json.loads(d.get("params") or "{}")
+        d["result"] = json.loads(d["result"]) if d.get("result") else None
+        return d
+
+    def job_runs(self, job: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        """Newest first."""
+        with self._tx() as db:
+            if job:
+                rows = db.execute("SELECT * FROM job_runs WHERE job = ? ORDER BY id DESC LIMIT ?", (job, limit))
+            else:
+                rows = db.execute("SELECT * FROM job_runs ORDER BY id DESC LIMIT ?", (limit,))
+            return [self._job_run_row(r) for r in rows.fetchall()]
+
+    def job_run(self, run_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            r = db.execute("SELECT * FROM job_runs WHERE id = ?", (run_id,)).fetchone()
+        return self._job_run_row(r) if r else None
+
+    def last_job_runs(self) -> dict[str, dict[str, Any]]:
+        """The newest run of every job."""
+        with self._tx() as db:
+            rows = db.execute("SELECT * FROM job_runs WHERE id IN (SELECT MAX(id) FROM job_runs GROUP BY job)")
+            return {r["job"]: self._job_run_row(r) for r in rows.fetchall()}
+
+    def add_job_token(self, name: str, token_hash: str, hint: str, jobs: list[str] | None = None) -> int:
+        with self._tx(write=True) as db:
+            cur = db.execute("INSERT INTO job_tokens (name, token_hash, hint, jobs, created_at) VALUES (?, ?, ?, ?, ?)",
+                             (name, token_hash, hint, _json(jobs) if jobs else None, now_iso()))
+            return int(cur.lastrowid)
+
+    def job_tokens(self, include_revoked: bool = False) -> list[dict[str, Any]]:
+        """Token metadata (never the hash)."""
+        with self._tx() as db:
+            rows = db.execute("SELECT id, name, hint, jobs, created_at, last_used_at, revoked_at FROM job_tokens "
+                              + ("" if include_revoked else "WHERE revoked_at IS NULL ") + "ORDER BY id").fetchall()
+        return [{**dict(r), "jobs": json.loads(r["jobs"]) if r["jobs"] else None} for r in rows]
+
+    def find_job_token(self, token_hash: str) -> dict[str, Any] | None:
+        """An active token by hash; records that it was used."""
+        with self._tx(write=True) as db:
+            r = db.execute("SELECT id, name, hint, jobs FROM job_tokens WHERE token_hash = ? AND revoked_at IS NULL",
+                           (token_hash,)).fetchone()
+            if not r:
+                return None
+            db.execute("UPDATE job_tokens SET last_used_at = ? WHERE id = ?", (now_iso(), r["id"]))
+        return {**dict(r), "jobs": json.loads(r["jobs"]) if r["jobs"] else None}
+
+    def revoke_job_token(self, token_id: int) -> bool:
+        with self._tx(write=True) as db:
+            return db.execute("UPDATE job_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+                              (now_iso(), token_id)).rowcount > 0
+
+    def export_job_tokens(self) -> list[dict[str, Any]]:
+        """Every token row, hashes included (to carry them across a database restore)."""
+        with self._tx() as db:
+            return [dict(r) for r in db.execute("SELECT * FROM job_tokens").fetchall()]
+
+    def replace_job_tokens(self, rows: list[dict[str, Any]]) -> None:
+        with self._tx(write=True) as db:
+            db.execute("DELETE FROM job_tokens")
+            for r in rows:
+                db.execute("INSERT INTO job_tokens (id, name, token_hash, hint, jobs, created_at, last_used_at, "
+                           "revoked_at) VALUES (:id, :name, :token_hash, :hint, :jobs, :created_at, :last_used_at, "
+                           ":revoked_at)", r)
 
 
 _stores: dict[Path, Store] = {}
