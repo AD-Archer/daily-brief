@@ -620,7 +620,8 @@ version history.
 
     async def get_highlights(request: Request) -> JSONResponse:
         q = request.query_params
-        rows = await asyncio.to_thread(db.list_highlights, q.get("book") or None, int(q.get("limit", 200)))
+        limit = int(q["limit"]) if q.get("limit", "").isdigit() else 200
+        rows = await asyncio.to_thread(db.list_highlights, q.get("book") or None, limit)
         return JSONResponse({"highlights": rows})
 
     api += [

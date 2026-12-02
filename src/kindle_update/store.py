@@ -25,7 +25,7 @@ import re
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -366,6 +366,12 @@ class Store:
         with self._tx(write=True) as db:
             cur = db.execute(f"INSERT INTO section_runs ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                              [row[k] for k in cols])
+            if row.get("calls") is not None:  # only the newest runs' calls and cards are needed for reuse
+                db.execute("UPDATE section_runs SET calls = NULL, output = NULL WHERE slug = ? AND calls IS NOT NULL "
+                           "AND id NOT IN (SELECT id FROM section_runs WHERE slug = ? AND calls IS NOT NULL "
+                           "ORDER BY id DESC LIMIT 3)", (row["slug"], row["slug"]))
+            db.execute("DELETE FROM section_runs WHERE started_at < ?",
+                       ((datetime.now().astimezone() - timedelta(days=180)).isoformat(timespec="seconds"),))
             return int(cur.lastrowid or 0)
 
     @staticmethod
