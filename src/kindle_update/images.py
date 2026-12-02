@@ -39,6 +39,12 @@ def _process(data: bytes, max_width: int) -> bytes:
         bg.paste(im.convert("RGBA"), mask=im.convert("RGBA").split()[-1])
         im = bg
     im = im.convert("L")
+    # A tall portrait would fill a whole e-reader screen: keep at most 5:4 (height:width), cropping
+    # a little more from the bottom than the top so faces stay in frame.
+    tallest = round(im.width * 1.25)
+    if im.height > tallest:
+        top = round((im.height - tallest) * 0.3)
+        im = im.crop((0, top, im.width, top + tallest))
     if im.width > max_width:
         im = im.resize((max_width, round(im.height * max_width / im.width)), Image.LANCZOS)
     im = ImageOps.autocontrast(im, cutoff=1)
@@ -104,7 +110,7 @@ class ImageStore:
                 # Wikimedia only serves standard thumbnail widths (330, 960, 1280…): ask for 960, else the default.
                 path = await self.from_url(re.sub(r"/(\d+)px-", "/960px-", src)) or await self.from_url(src)
                 if path:
-                    return path, f"{j.get('title', t)} · Wikipedia"
+                    return path, f"{j.get('title', t)}. Photo: Wikipedia"
             except Exception:  # noqa: BLE001
                 continue
         return None, ""

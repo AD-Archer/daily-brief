@@ -3,35 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{{ title }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,300..800;1,7..72,300..800&amp;display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="alternate" type="application/rss+xml" title="{{ title }}" href="feed.xml">
+<link rel="alternate" type="application/atom+xml;profile=opds-catalog" title="{{ title }} (OPDS)" href="opds.xml">
 </head>
 <body>
+<header class="masthead">
+  <h1 class="nameplate">{{ title }}</h1>
+  <p class="dateline"><span>{% if editions %}{{ editions | length }} edition{{ "s" if editions | length != 1 }} on file{% else %}No editions yet{% endif %}</span>{% if owner %} <span>Made for {{ owner }}</span>{% endif %}</p>
+</header>
 <main class="paper">
-  <header class="masthead">
-    <div class="rule-top"></div>
-    <h1 class="nameplate">{{ title }}</h1>
-    <div class="dateline"><span>Archive</span><span><a href="feed.xml">RSS</a> · <a href="opds.xml">OPDS</a></span></div>
-    <div class="rule-bottom"></div>
-  </header>
-  {% if editions %}
-  {% set latest = editions[0] %}
-  <section class="lead"><div class="card lead">
-    <p class="kicker">Latest · {{ latest.date }}</p>
-    <h3><a href="editions/{{ latest.date }}.html">{{ latest.headline }}</a></h3>
-    {% if latest.dek %}<p>{{ latest.dek }}</p>{% endif %}
-    <p><a href="editions/{{ latest.date }}.html">Read online</a> · <a href="editions/{{ latest.date }}.epub">EPUB</a></p>
-  </div></section>
-  <section class="section">
-    <h2 class="section-head">Past editions</h2>
-    <ul class="archive">
+{% if editions %}
+  {% set e = editions[0] %}
+  <section class="latest{% if e.hero %} has-hero{% endif %}" aria-labelledby="latest-title">
+    <div>
+      <p class="edition-date">Latest edition, {{ e.date_long }}</p>
+      <h2 class="headline" id="latest-title"><a href="editions/{{ e.date }}.html">{{ e.headline | plain }}</a></h2>
+      {% if e.dek %}<p class="dek">{{ e.dek | plain }}</p>{% endif %}
+      <ul class="actions">
+        <li><a class="button primary" href="editions/{{ e.date }}.html">Read today's paper</a></li>
+        {% if e.has_epub %}<li><a class="button" href="editions/{{ e.date }}.epub" download>Download EPUB</a></li>{% endif %}
+      </ul>
+      {% if e.glance %}
+      <div class="glance">
+        <h3 class="glance-title">Today at a glance</h3>
+        <ul class="items">{% for i in e.glance %}<li>{{ i | mdinline }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+    </div>
+    {% if e.hero %}
+    <div class="hero">
+      <div class="photo"><img src="editions/{{ e.hero.image }}" alt="{{ (e.hero.image_caption or e.hero.title) | plain }}">
+        <p class="caption">{{ (e.hero.image_caption or e.hero.title) | plain }}</p></div>
+    </div>
+    {% endif %}
+  </section>
+
+  {% if editions | length > 1 %}
+  <section class="paper-page" aria-labelledby="earlier-title">
+    <h2 class="page-title" id="earlier-title">Earlier editions</h2>
+    <ul class="archive-list">
     {% for e in editions[1:] %}
-      <li><span class="muted">{{ e.date }}</span> <a href="editions/{{ e.date }}.html">{{ e.headline }}</a> · <a href="editions/{{ e.date }}.epub">epub</a></li>
-    {% else %}<li class="muted">None yet.</li>{% endfor %}
+      <li>
+        <span class="when">{{ e.date_long }}</span>
+        <span class="what"><a href="editions/{{ e.date }}.html">{{ e.headline | plain }}</a>
+          {% if e.dek %}<p>{{ e.dek | plain }}</p>{% endif %}</span>
+        <span class="get">{% if e.has_epub %}<a href="editions/{{ e.date }}.epub" download aria-label="EPUB of {{ e.date_long }}">EPUB</a>{% endif %}</span>
+      </li>
+    {% endfor %}
     </ul>
   </section>
-  {% else %}<p>No editions yet. Run <code>kindle-update build</code>.</p>{% endif %}
+  {% endif %}
+{% else %}
+  <div class="empty">
+    <p>The first edition hasn't been printed yet. Build one from the settings page, or run <code>kindle-update build</code>.</p>
+  </div>
+{% endif %}
+  <footer class="colophon">
+    <p>Subscribe in a feed reader with <a href="feed.xml">RSS</a>, or add <a href="opds.xml">the OPDS catalog</a> to KOReader to download each edition on your e-reader.</p>
+  </footer>
 </main>
 </body>
 </html>

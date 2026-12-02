@@ -3,11 +3,12 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head><title>{{ title or "The Paper" }}</title><link rel="stylesheet" href="style/epub.css" type="text/css"/></head>
 <body>
-{% if title %}<div class="page-banner"><span>{{ title }}</span> <span class="page-no">Page {{ page_no }}</span></div>{% endif %}
+<h1 class="page-title">{{ title or "The Paper" }}</h1>
 {% for name, cards in secs %}
 <div class="section" id="{{ name | slug }}">
-<h2 class="section-head">{{ name }}</h2>
-{% for c in cards %}{{ ui.card(c, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+{% set solo = name == title %}
+{% if not solo %}<h2 class="section-head">{{ name }}</h2>{% endif %}
+{% for c in cards %}{{ ui.card(c, h=2 if solo else 3, hide_image=(hero_image and c.image == hero_image), ereader=True) }}{% endfor %}
 </div>
 {% endfor %}
 </body>
