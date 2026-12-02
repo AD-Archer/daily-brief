@@ -1,50 +1,82 @@
-{% macro photo(c) -%}
-<div class="photo"><img src="{{ c.image }}" alt="{{ c.image_caption or c.title }}"/>
-  {%- if c.image_caption %}<p class="caption">{{ c.image_caption }}</p>{% endif %}</div>
+{#- Shared by the web edition, the EPUB chapters and the e-reader preview.
+    `h` is the heading level a card title gets, so every page keeps a real outline.
+    `ereader` drops links from titles (a tap on an e-reader should turn the page, not open a browser)
+    and prints whole articles instead of folding them. -#}
+
+{% macro photo(c, caption=None) -%}
+{%- set cap = caption if caption is not none else c.image_caption -%}
+<div class="photo"><img src="{{ c.image }}" alt="{{ (c.image_caption or c.title) | plain }}"/>
+  {%- if cap %}<p class="caption">{{ cap | plain }}</p>{% endif %}</div>
 {%- endmacro %}
 
-{% macro card(c, hide_image=False) -%}
-<div class="card {{ c.kind }} p{{ c.priority }}">
-  {%- if c.kind == "stat" %}
-  <p class="stat-title">{{ c.title }}</p>
-  {%- elif c.link %}
-  <h3><a href="{{ c.link }}">{{ c.title }}</a></h3>
-  {%- else %}
-  <h3>{{ c.title }}</h3>
+{% macro card(c, h=4, hide_image=False, ereader=False) -%}
+{%- set has_photo = c.image and not hide_image -%}
+<div class="card {{ c.kind }} p{{ c.priority }}{% if has_photo %} has-photo{% endif %}">
+  <h{{ h }} class="card-title">
+    {%- if c.link and not ereader %}<a href="{{ c.link }}">{{ c.title | plain }}</a>{% else %}{{ c.title | plain }}{% endif -%}
+  </h{{ h }}>
+  {%- if has_photo %}{{ photo(c) }}{% endif %}
+  {%- if c.body %}
+    {%- set a = article(c.body) if not ereader else none %}
+    {%- if a and a.rest %}
+  <div class="body">{{ a.head | md }}</div>
+  <details class="more">
+    <summary><span class="when-closed">Continue reading, {{ a.minutes }} min</span><span class="when-open">Show less</span></summary>
+    <div class="body">{{ a.rest | md }}</div>
+  </details>
+    {%- else %}
+  <div class="body">{{ c.body | md }}</div>
+    {%- endif %}
   {%- endif %}
-  {%- if c.image and not hide_image %}{{ photo(c) }}{% endif %}
-  {%- if c.body %}{{ c.body | md }}{% endif %}
   {%- if c.items %}
-  <ul>{% for i in c.items %}<li>{{ i | mdinline }}</li>{% endfor %}</ul>
+  <ul class="items">{% for i in c.items %}<li>{{ i | mdinline }}</li>{% endfor %}</ul>
+  {%- endif %}
+  {%- if c.link and c.link not in c.body %}
+  <p class="source"><a href="{{ c.link }}">{{ c.link | site }}</a></p>
   {%- endif %}
 </div>
 {%- endmacro %}
 
-{% macro masthead(ed, date_long) -%}
+{% macro masthead(ed, date_long, home=None) -%}
 <header class="masthead">
-  <div class="rule-top"></div>
-  <h1 class="nameplate">{{ ed.title }}</h1>
-  <div class="dateline"><span>{{ date_long }}</span><span>Edition for {{ owner }}</span></div>
-  <div class="rule-bottom"></div>
+  <p class="nameplate">{% if home %}<a href="{{ home }}">{{ ed.title }}</a>{% else %}{{ ed.title }}{% endif %}</p>
+  <p class="dateline"><span>{{ date_long }}</span>{% if owner %} <span class="for">Edition for {{ owner }}</span>{% endif %}</p>
 </header>
-<h2 class="headline">{{ ed.headline }}</h2>
-{% if ed.dek %}<p class="dek">{{ ed.dek }}</p>{% endif %}
-{% if ed.hero %}<div class="hero">{{ photo(ed.hero) }}</div>{% endif %}
 {%- endmacro %}
 
-{% macro notes(ed) -%}
-{% if ed.notes %}
-<div class="notes"><strong>Press notes:</strong>
-  <ul>{% for n in ed.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+{% macro front(ed, h=1, hero=True) -%}
+<h{{ h }} class="headline">{{ ed.headline | plain }}</h{{ h }}>
+{% if ed.dek %}<p class="dek">{{ ed.dek | plain }}</p>{% endif %}
+{% if hero and ed.hero %}<div class="hero">{{ photo(ed.hero, ed.hero.image_caption or ed.hero.title) }}</div>{% endif %}
+{%- endmacro %}
+
+{% macro glance(ed, h=2) -%}
+{% if ed.lead %}
+<div class="glance">
+  <h{{ h }} class="glance-title">{{ (ed.lead.title or "Today at a glance") | plain }}</h{{ h }}>
+  {% if ed.lead.body %}<div class="body">{{ ed.lead.body | md }}</div>{% endif %}
+  {% if ed.lead.items %}<ul class="items">{% for i in ed.lead.items %}<li>{{ i | mdinline }}</li>{% endfor %}</ul>{% endif %}
 </div>
 {% endif %}
 {%- endmacro %}
 
-{% macro contents(ed, linked=False) -%}
+{% macro notes(ed) -%}
+{% if ed.notes %}
+<div class="notes">
+  <p class="notes-title">Not in today's paper</p>
+  <ul>{% for n in ed.notes %}<li>{{ n | plain }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro contents(ed, h=2, linked=False) -%}
+<div class="contents">
+<h{{ h }} class="contents-title">In this edition</h{{ h }}>
 <ul class="toc">
 {% for title, secs in ed.pages() %}
-  <li>{% if linked %}<a href="{{ page_file(title, loop.index) }}">{{ title or "The Paper" }}</a>{% else %}{{ title or "The Paper" }}{% endif %}
-    <span class="muted">· {% for name, cards in secs %}{{ name }}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>
+  <li><span class="toc-page">{% if linked %}<a href="{{ page_file(title, loop.index) }}">{{ title or "The Paper" }}</a>{% else %}{{ title or "The Paper" }}{% endif %}</span>
+    <span class="toc-secs">{% for name, cards in secs %}{{ name }}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>
 {% endfor %}
 </ul>
+</div>
 {%- endmacro %}

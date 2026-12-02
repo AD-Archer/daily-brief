@@ -1,46 +1,82 @@
 {% import "_cards.html" as ui with context -%}
 {% set hero_image = ed.hero.image if ed.hero else "" -%}
+{% set pages = ed.pages() -%}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ ed.title }} · {{ ed.date }}</title>
+<meta name="color-scheme" content="light dark">
+<title>{{ ed.headline | plain }} | {{ ed.title }}, {{ date_long }}</title>
+<meta name="description" content="{{ ed.dek | plain }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,300..800;1,7..72,300..800&amp;display=swap">
 <link rel="stylesheet" href="{{ prefix }}style.css">
 <link rel="alternate" type="application/rss+xml" title="{{ ed.title }}" href="{{ prefix }}feed.xml">
 </head>
 <body>
+{{ ui.masthead(ed, date_long, home=prefix ~ "index.html") }}
+<nav class="bar" aria-label="Pages of this edition">
+  <div class="bar-inner">
+    <ul class="bar-pages">
+      <li><a href="#front">Front</a></li>
+      {%- for title, secs in pages %}
+      <li><a href="#page-{{ loop.index }}">{{ title or "The Paper" }}</a></li>
+      {%- endfor %}
+    </ul>
+    <ul class="bar-tools">
+      <li><a href="{{ prefix }}editions/{{ ed.date }}.epub" download>EPUB</a></li>
+      <li><a href="{{ prefix }}index.html">Archive</a></li>
+    </ul>
+  </div>
+</nav>
 <main class="paper">
-  {{ ui.masthead(ed, date_long) }}
-  <nav class="downloads">
-    <a href="{{ prefix }}editions/{{ ed.date }}.epub">Download EPUB</a> ·
-    <a href="{{ prefix }}index.html">Archive</a> ·
-    <a href="{{ prefix }}feed.xml">RSS</a> ·
-    <a href="{{ prefix }}opds.xml">OPDS</a>
-  </nav>
+  <section class="front" id="front" aria-label="Front page">
+    <div class="front-story">{{ ui.front(ed, h=1) }}</div>
+    {% if ed.lead %}<aside class="front-glance">{{ ui.glance(ed, h=2) }}</aside>{% endif %}
+  </section>
 
-  {% if ed.lead %}<section class="lead">{{ ui.card(ed.lead) }}</section>{% endif %}
-
-  {% set pages = ed.pages() %}
-  {% if pages|length > 1 %}
-  <nav class="page-nav">{% for title, secs in pages %}<a href="#page-{{ loop.index }}">{{ title or "More" }}</a>{% endfor %}</nav>
-  {% endif %}
   {% for title, secs in pages %}
-  <section class="paper-page" id="page-{{ loop.index }}">
-    {% if title %}<div class="page-banner"><span>{{ title }}</span><span class="page-no">Page {{ loop.index + 1 }}</span></div>{% endif %}
+  {% set page_no = loop.index %}
+  <section class="paper-page" id="page-{{ page_no }}" aria-labelledby="page-{{ page_no }}-title">
+    <h2 class="page-title" id="page-{{ page_no }}-title">{{ title or "The Paper" }}</h2>
+    {% for kind, group in page_groups(secs) %}
+    {% if kind == "columns" %}
     <div class="columns">
-    {% for name, cards in secs %}
+      {% for name, cards in group %}
+      {#- A section named like its page ("Sports" on Sports) needs no second heading. #}
+      {% set solo = name == title %}
       <section class="section" id="{{ name | slug }}">
-        <h2 class="section-head">{{ name }}</h2>
-        {% for c in cards %}{{ ui.card(c, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+        {% if not solo %}<h3 class="section-head">{{ name }}</h3>{% endif %}
+        {% for c in cards %}{{ ui.card(c, h=3 if solo else 4, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
       </section>
-    {% endfor %}
+      {% endfor %}
     </div>
+    {% else %}
+    {% set name = group[0][0] %}{% set cards = group[0][1] %}
+    <section class="section desk" id="{{ name | slug }}">
+      <h3 class="section-head">{{ name }}</h3>
+      <div class="desk-grid">
+        <div class="desk-main">
+          {% for c in cards if is_long(c) %}{{ ui.card(c, h=4, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+        </div>
+        <div class="desk-side">
+          {% for c in cards if not is_long(c) %}{{ ui.card(c, h=4, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+        </div>
+      </div>
+    </section>
+    {% endif %}
+    {% endfor %}
   </section>
   {% endfor %}
 
   {{ ui.notes(ed) }}
-  <footer class="colophon">Compiled {{ ed.generated_at }} by agents reading your MCP servers.</footer>
+  <footer class="colophon">
+    <p>{% if ed.generated_at | clock %}Printed at {{ ed.generated_at | clock }} {% endif %}
+      Also as an <a href="{{ prefix }}editions/{{ ed.date }}.epub" download>EPUB for your e-reader</a>,
+      in <a href="{{ prefix }}feed.xml">RSS</a> and on <a href="{{ prefix }}opds.xml">OPDS</a>.</p>
+  </footer>
 </main>
 </body>
 </html>

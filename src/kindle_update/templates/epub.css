@@ -1,34 +1,62 @@
-/* Kindle/KOReader-safe: no columns, no flex, no custom fonts. */
-body { font-family: serif; line-height: 1.4; }
-.masthead { text-align: center; }
-.rule-top { border-top: 3px double #000; }
-.rule-bottom { border-top: 1px solid #000; border-bottom: 3px double #000; height: 4px; }
-.nameplate { font-size: 2.2em; font-weight: bold; margin: .4em 0 .2em; }
-.dateline { font-size: .75em; text-transform: uppercase; letter-spacing: .08em; border-top: 1px solid #000; padding: .25em 0; }
+/* E-reader edition (Kindle, KOReader, Kobo). Rules of the house:
+   - the reader's own font and size win: only generic `serif`, sizes in em, no web fonts;
+   - text flows like a book: no forced breaks or keep-together blocks (they leave half-empty
+     screens); a new chapter starts each newspaper page, and that is the only page break;
+   - headings stay with the text after them; photos never take a whole screen;
+   - greyscale, no flex/grid/columns. */
+
+body { font-family: serif; line-height: 1.45; margin: 0; orphans: 2; widows: 2; }
+p { margin: 0 0 .55em; text-indent: 0; }
+a { color: #000; }
+h1, h2, h3, h4 { page-break-after: avoid; break-after: avoid; page-break-inside: avoid; break-inside: avoid;
+  font-weight: bold; text-indent: 0; hyphens: manual; -webkit-hyphens: manual; adobe-hyphenate: none; }
+
+/* Front page */
+.masthead { text-align: center; margin: 0 0 1em; }
+.nameplate { font-size: 2.2em; line-height: 1.1; font-weight: bold; margin: .2em 0 .25em; }
+.dateline { font-size: .85em; border-top: 1px solid #000; border-bottom: 3px double #000; padding: .3em 0; margin: 0; }
 .dateline span { display: block; }
-.headline { font-size: 1.6em; line-height: 1.15; text-align: center; margin: .8em 0 .2em; }
-.dek { font-style: italic; text-align: center; margin: 0 0 1em; }
-.section-head { font-size: 1em; text-transform: uppercase; letter-spacing: .12em; border-top: 3px solid #000;
-  border-bottom: 1px solid #000; padding: .3em 0; margin: 0 0 .8em; }
-.card { margin: 0 0 1em; padding-bottom: .8em; border-bottom: 1px solid #999; page-break-inside: avoid; }
-.card.lead { border: 2px solid #000; padding: .6em .8em; }
-.card h3 { font-size: 1.1em; margin: 0 0 .3em; }
-.card p { margin: 0 0 .4em; text-indent: 0; }
-.card ul { margin: .2em 0 0; padding-left: 1.1em; }
-.stat-title { font-size: 1.35em; font-weight: bold; margin: 0 0 .2em; }
-.contents-head { font-weight: bold; text-transform: uppercase; letter-spacing: .1em; font-size: .85em; margin: 1em 0 .2em; }
-.muted, .notes { color: #444; font-size: .85em; }
-.notes { border: 1px dashed #444; padding: .4em .6em; margin-top: 1em; }
-.photo { margin: .3em 0 .6em; text-align: center; }
-.photo img { max-width: 100%; height: auto; }
-.caption { font-size: .7em; font-style: italic; color: #444; margin: .15em 0 0; text-align: left; }
-.hero { margin: 0 0 1em; }
-.card h3 a { color: #000; text-decoration: none; }
-table { width: 100%; border-collapse: collapse; font-size: .85em; margin: .3em 0; }
-th, td { text-align: left; padding: .15em .25em; border-bottom: 1px solid #999; }
+.headline { font-size: 1.75em; line-height: 1.15; text-align: left; margin: .6em 0 .3em; }
+.dek { font-style: italic; margin: 0 0 1em; }
+.hero { margin: 0 0 1.2em; }
+.glance { border-top: 3px solid #000; border-bottom: 1px solid #000; padding: .4em 0 .6em; margin: 1.2em 0; }
+.glance-title { font-size: 1.25em; margin: .2em 0 .4em; }
+.glance .items { margin: 0; padding-left: 1.2em; }
+.glance li { margin: 0 0 .35em; }
+.contents { margin: 1.4em 0 0; }
+.contents-title { font-size: 1.25em; margin: 0 0 .4em; }
+.toc { list-style: none; margin: 0; padding: 0; }
+.toc li { margin: 0 0 .6em; }
+.toc-page { display: block; font-weight: bold; font-size: 1.1em; }
+.toc-secs { display: block; font-size: .9em; color: #333; }
+.notes { border: 1px solid #555; padding: .4em .6em; margin: 1.4em 0 0; font-size: .9em; color: #222; }
+.notes-title { font-weight: bold; margin: 0 0 .2em; }
+.notes ul { margin: 0; padding-left: 1.1em; }
+
+/* A newspaper page (one chapter) and its sections */
+.page-title { font-size: 1.9em; line-height: 1.1; border-top: 6px solid #000; padding-top: .25em; margin: 0 0 .9em; }
+.section-head { font-size: 1.05em; line-height: 1.2; letter-spacing: .02em; border-top: 2px solid #000;
+  padding-top: .3em; margin: 1.8em 0 .7em; }
+.section:first-of-type .section-head { margin-top: 0; }
+
+/* Cards flow: a rule between them, never a forced break */
+.card { margin: 0 0 1.1em; padding: 0 0 .9em; border-bottom: 1px solid #999; }
+.section .card:last-child { border-bottom: 0; padding-bottom: 0; }
+.card-title { font-size: 1.3em; line-height: 1.2; margin: 0 0 .35em; }
+.card.stat .card-title { font-size: 1.4em; }
+.card.brief .card-title { font-size: 1.1em; }
+.card .items { margin: .3em 0 .2em; padding-left: 1.2em; }
+.card li { margin: 0 0 .25em; }
+.source { font-size: .85em; color: #333; margin: .3em 0 0; }
+.source a { color: #333; }
+
+/* Photos: centred, capped in height so text always shares the screen */
+.photo { margin: .4em 0 .8em; text-align: center; }
+.photo img { max-width: 100%; max-height: 16em; width: auto; height: auto; }
+.caption { font-size: .8em; font-style: italic; color: #333; margin: .2em 0 0; text-align: left; }
+
+/* Tables (the week ahead) */
+.table { margin: .3em 0 .5em; }
+table { width: 100%; border-collapse: collapse; font-size: .85em; }
+th, td { text-align: left; padding: .2em .4em .2em 0; border-bottom: 1px solid #999; vertical-align: top; }
 th { border-bottom: 2px solid #000; }
-.page-banner { border-top: 5px solid #000; border-bottom: 1px solid #000; padding: .25em 0 .15em; margin: 0 0 1em; }
-.page-banner span:first-child { font-size: 1.6em; font-weight: bold; text-transform: uppercase; letter-spacing: .04em; }
-.page-no { float: right; font-size: .7em; text-transform: uppercase; color: #444; margin-top: .6em; }
-.section { margin-bottom: 1.2em; }
-.toc { padding-left: 1.1em; }

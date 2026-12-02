@@ -1,13 +1,11 @@
 {% import "_cards.html" as ui with context -%}
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head><title>Front Page</title><link rel="stylesheet" href="style/epub.css" type="text/css"/></head>
-<body>
+<body class="front-page">
 {{ ui.masthead(ed, date_long) }}
-{% if ed.lead %}{{ ui.card(ed.lead) }}{% endif %}
-<div class="contents">
-  <p class="contents-head">In this edition</p>
-  {{ ui.contents(ed, linked=True) }}
-</div>
+{{ ui.front(ed, h=1) }}
+{{ ui.glance(ed, h=2) }}
+{{ ui.contents(ed, h=2, linked=True) }}
 {{ ui.notes(ed) }}
 </body>
 </html>
