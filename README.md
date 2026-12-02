@@ -136,8 +136,8 @@ AI sections can search the web without a key: the built-in `web_search` and `fet
   API. KOReader has the Readwise address built in, so point it here once by editing
   `plugins/exporter.koplugin/target/readwise.lua` on the device: replace `https://readwise.io/api/v2/highlights`
   with `http://<server>:8080/api/v2/highlights` (or ship the same change as a user patch in `koreader/patches/`).
-  Then in KOReader: Tools > Export highlights > Choose formats and services > Readwise > Set authorization token
-  (your `ADMIN_TOKEN`, any text if none is set), and Export. Read them back at `GET /api/highlights`.
+  Then in KOReader's Export highlights menu, enable Readwise, set its authorization token (your `ADMIN_TOKEN`, any
+  text if none is set) and export. Read them back at `GET /api/highlights`.
 
 Commands: `build [--only work,world] [--send] [--fresh]`, `render [--date]` (re-render without AI), `tools`, `serve`, `send`,
 `mcp`, `scan-travel`, `export DIR`, `import-files [DIR] [--replace]`.
