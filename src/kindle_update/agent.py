@@ -24,8 +24,14 @@ async def run_agent(
 ) -> str:
     from .fallback import describe
 
+    said: set[str] = set()
+
     def failover(ev: dict[str, Any]) -> None:
-        log(f"    model {describe(ev)}")
+        msg = describe(ev)
+        if msg in said:  # once per agent run, not once per step
+            return
+        said.add(msg)
+        log(f"    model {msg}")
         if on_tool_error:
             on_tool_error(f"model {ev['requested']}", describe(ev, short=True))
 
