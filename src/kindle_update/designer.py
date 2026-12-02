@@ -52,6 +52,17 @@ Reply with ONLY JSON:
   "tools": ["server.tool", ...], "prompt": "<the brief>", "instructions": "<section-specific style/priorities, or empty>",
   "max_cards": 4, "weekdays": [], "explanation": "<one or two sentences to {owner}: what you built and why, incl. any limits>"}}"""
 
+DRAFT_MANY = COMMON + """
+Design {count} NEW sections that together fulfil this request: "{request}"
+They should complement each other and the existing sections (no overlaps). Same rules as always:
+- Use only generators and tools listed above, with exact names; prefer generators where they fit.
+- For an agent, the smallest set of tools that does the job, as "server.tool" names.
+- Put them on an existing page or propose ONE new page (same new_page on each section that goes there).
+Reply with ONLY JSON:
+{{"sections": [{{"title": "...", "page": "<page id>", "new_page": null or {{"id": "...", "title": "..."}},
+  "generator": null or "<name>", "options_yaml": "", "tools": ["server.tool"], "prompt": "...",
+  "instructions": "", "max_cards": 4, "weekdays": [], "explanation": "<one sentence: what it gives {owner}>"}}]}}"""
+
 SUGGEST = COMMON + """
 Suggest 4 to 6 NEW sections {owner} would find genuinely useful each morning. Each must cover something NO existing
 section already covers (read their briefs). Mix work and life: media, hobbies, health, learning, local life, sports,
@@ -128,6 +139,37 @@ class Designer:
         if current and current.get("slug"):
             d["edit"] = current["slug"]
         return self._validate(d)
+
+    async def draft_many(self, request: str, count: int = 4) -> list[dict[str, Any]]:
+        """Several new sections from one request, each validated like a single draft."""
+        count = max(1, min(int(count or 4), 8))
+        data = await self._ask(DRAFT_MANY.format(**self.vars, request=request, count=count))
+        return self._number([self._validate({**d, "edit": None}) for d in (data.get("sections") or [])[:count]])
+
+    async def draft_each(self, requests: list[str]) -> list[dict[str, Any]]:
+        """One draft per request (e.g. several suggested ideas), in parallel."""
+        import asyncio
+
+        results = await asyncio.gather(*(self.draft(r) for r in requests[:8]), return_exceptions=True)
+        return self._number([r for r in results if isinstance(r, dict)])
+
+    def _number(self, drafts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Give drafts in one batch distinct positions and file names."""
+        base = max([int(s["meta"].get("order", 50)) for s in self.sections] + [0])
+        taken = {s["slug"] for s in self.sections}
+        for i, d in enumerate(drafts, start=1):
+            sec = d["section"]
+            if d.get("edit"):
+                continue
+            order = base + 10 * i
+            sec["meta"]["order"] = order
+            name = re.sub(r"[^a-z0-9]+", "-", sec["meta"]["title"].lower()).strip("-") or "section"
+            slug, n = f"{order}-{name}", 2
+            while slug in taken:
+                slug, n = f"{order}-{name}-{n}", n + 1
+            taken.add(slug)
+            sec["slug"] = slug
+        return drafts
 
     def _validate(self, d: dict[str, Any]) -> dict[str, Any]:
         """Keep the draft honest: only real tools/generators/pages; work out servers and a file name."""

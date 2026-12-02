@@ -5,12 +5,12 @@ stays:
   from: '2026-12-03'
   to: '2026-12-09'
   source: Flight to Dublin (UA 228)
-  status: detected
+  status: confirmed
   id: dublin-2026-12-03
 - place: New York, NY
   from: '2027-01-09'
   to: '2027-01-09'
   source: Train to New York NY
-  status: detected
+  status: confirmed
   id: new-york-2027-01-09
 last_scan: 2026-12-02T01:41-05:00

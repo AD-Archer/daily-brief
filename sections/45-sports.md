@@ -5,7 +5,10 @@ order: 45
 generator: sports
 options:
   teams:
-    - {league: nba, team: Philadelphia 76ers}
+  - league: nba
+    team: Philadelphia 76ers
+  - league: nfl
+    team: Philadelphia Eagles
   headlines: 3
   photos: true
 ---

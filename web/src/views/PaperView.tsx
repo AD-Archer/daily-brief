@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import yaml from "js-yaml";
 import {
-  Accordion, ActionIcon, Alert, AppShell, Badge, Box, Button, Chip, Divider, Group, Loader, Menu, Modal, NavLink,
+  Accordion, ActionIcon, Alert, AppShell, Badge, Box, Button, Checkbox, Chip, Divider, Group, Loader, Menu, Modal, NavLink,
   NumberInput, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, Title,
   Tooltip, Paper as Sheet,
 } from "@mantine/core";
@@ -161,6 +161,25 @@ export default function PaperView({ build, shared, previewKey, editions, openHis
     setForm({ ...d.section, options: parseYaml(d.section.options_yaml), original: existing ? existing.slug : null,
               newPage: d.new_page, draftNote: { explanation: d.explanation, warnings: d.warnings } });
     setDesigner(null);
+  }
+
+  async function addMany(drafts: DesignerDraft[]) {
+    try {
+      const pages = [...shared.pages];
+      for (const d of drafts) if (d.new_page && !pages.some((p) => p.id === d.new_page!.id)) pages.push(d.new_page);
+      if (pages.length !== shared.pages.length) await shared.savePages(pages);
+      for (const d of drafts) {
+        await api(`/sections/${d.section.slug}`, {
+          method: "PUT",
+          body: { meta: d.section.meta, prompt: d.section.prompt, options: d.section.meta.generator ? parseYaml(d.section.options_yaml) : {} },
+        });
+      }
+      await load(drafts[0]?.section.slug);
+      setDesigner(null);
+      notifications.show({ title: `Added ${drafts.length} section${drafts.length === 1 ? "" : "s"}`, message: "Run them to see them in the proof, or undo from History." });
+    } catch (e) {
+      notifications.show({ color: "proof", title: "Some sections weren't added", message: String(e) });
+    }
   }
 
   const latest = editions[0]?.date;
@@ -377,7 +396,7 @@ export default function PaperView({ build, shared, previewKey, editions, openHis
         <Proof latest={latest} previewKey={previewKey} anchor={anchor} build={build} />
       </AppShell.Aside>
 
-      <DesignerModal mode={designer} form={form} onClose={() => setDesigner(null)} onDraft={applyDraft} />
+      <DesignerModal mode={designer} form={form} onClose={() => setDesigner(null)} onDraft={applyDraft} onAddMany={addMany} />
       <PageModal page={pageDialog} shared={shared} onClose={() => setPageDialog(null)} />
       <RenameModal section={renaming} onClose={() => setRenaming(null)} onRename={(s, t) => rename(s, t).then(() => setRenaming(null))} />
     </>
@@ -412,24 +431,53 @@ function Proof({ latest, previewKey, anchor, build }: { latest?: string; preview
   );
 }
 
-function DesignerModal({ mode, form, onClose, onDraft }: {
-  mode: null | "new" | "edit"; form: Form | null; onClose: () => void; onDraft: (d: DesignerDraft) => void;
+function DesignerModal({ mode, form, onClose, onDraft, onAddMany }: {
+  mode: null | "new" | "edit";
+  form: Form | null;
+  onClose: () => void;
+  onDraft: (d: DesignerDraft) => void;
+  onAddMany: (drafts: DesignerDraft[]) => Promise<void>;
 }) {
+  const [kind, setKind] = useState<"one" | "many" | "ideas">("one");
   const [request, setRequest] = useState("");
-  const [busy, setBusy] = useState<"" | "draft" | "suggest">("");
+  const [count, setCount] = useState<number | string>(4);
+  const [busy, setBusy] = useState<"" | "draft" | "suggest" | "many" | "adding">("");
   const [ideas, setIdeas] = useState<Idea[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [batch, setBatch] = useState<DesignerDraft[]>([]);
+  const [keep, setKeep] = useState<string[]>([]);
   const edit = mode === "edit" && !!form;
 
-  async function draft(text: string) {
+  useEffect(() => {
+    if (!mode) return;
+    setBatch([]);
+    setKeep([]);
+    if (edit) setKind("one");
+  }, [mode, edit]);
+
+  const fail = (title: string) => (e: unknown) => notifications.show({ color: "proof", title, message: String(e) });
+
+  async function draftOne(text: string) {
     setBusy("draft");
     try {
       const body: Record<string, unknown> = { request: text };
       if (edit) body.current = { slug: form!.original ?? form!.slug, meta: form!.meta, prompt: form!.prompt, options_yaml: yaml.dump(form!.options ?? {}) };
       onDraft(await api<DesignerDraft>("/designer/draft", { method: "POST", body }));
       setRequest("");
-      setIdeas([]);
     } catch (e) {
-      notifications.show({ color: "proof", title: "The designer couldn't draft that", message: String(e) });
+      fail("The designer couldn't draft that")(e);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function draftMany(body: Record<string, unknown>) {
+    setBusy("many");
+    try {
+      const r = await api<{ drafts: DesignerDraft[] }>("/designer/many", { method: "POST", body });
+      setBatch(r.drafts);
+      setKeep(r.drafts.map((d) => d.section.slug));
+    } catch (e) {
+      fail("The designer couldn't draft those")(e);
     } finally {
       setBusy("");
     }
@@ -437,43 +485,122 @@ function DesignerModal({ mode, form, onClose, onDraft }: {
   async function suggest() {
     setBusy("suggest");
     try {
-      setIdeas((await api<{ ideas: Idea[] }>("/designer/suggest", { method: "POST" })).ideas);
+      const r = await api<{ ideas: Idea[] }>("/designer/suggest", { method: "POST" });
+      setIdeas(r.ideas);
+      setPicked([]);
     } catch (e) {
-      notifications.show({ color: "proof", message: String(e) });
+      fail("No suggestions this time")(e);
     } finally {
       setBusy("");
     }
   }
+  async function addSelected() {
+    setBusy("adding");
+    try {
+      await onAddMany(batch.filter((d) => keep.includes(d.section.slug)));
+      setBatch([]);
+    } finally {
+      setBusy("");
+    }
+  }
+
   const examples = edit
     ? ["Shorter: only what needs action today", "Add a photo to the top story", "Weekdays only"]
-    : ["Eagles and Arsenal scores with Premier League headlines", "What's new on my media server this week", "A Monday traffic report for my websites", "Burlington news with the full story to read"];
+    : kind === "many"
+      ? ["A weekend page: things to do nearby, what's new to watch, one long read", "Everything about my Hack Club programs", "A Monday page that reviews last week"]
+      : ["Eagles and Arsenal scores with Premier League headlines", "What's new on my media server this week", "A Monday traffic report for my websites"];
 
   return (
-    <Modal opened={!!mode} onClose={onClose} size="lg" title={<Title order={3}>{edit ? `Change “${form?.meta.title}”` : "Design a section"}</Title>}>
+    <Modal opened={!!mode} onClose={onClose} size="xl" title={<Title order={3}>{edit ? `Change “${form?.meta.title}”` : "Design with AI"}</Title>}>
       <Stack>
-        <Text size="sm" c="dimmed">
-          {edit ? "Say what to change. You'll see the result before it's kept."
+        {!edit && (
+          <SegmentedControl value={kind} onChange={(v) => setKind(v as "one" | "many" | "ideas")} w="fit-content"
+            data={[{ value: "one", label: "One section" }, { value: "many", label: "Several at once" }, { value: "ideas", label: "Ideas for me" }]} />
+        )}
+
+        {batch.length > 0 ? (
+          <Stack gap="sm">
+            <Text size="sm" c="dimmed">Tick the sections to add. They're saved straight away and can be changed or undone like any other.</Text>
+            {batch.map((d) => {
+              const m = d.section.meta;
+              const on = keep.includes(d.section.slug);
+              return (
+                <Sheet key={d.section.slug} withBorder p="sm" radius="sm" style={{ opacity: on ? 1 : 0.6 }}>
+                  <Group align="flex-start" wrap="nowrap" gap="sm">
+                    <Checkbox mt={3} checked={on} aria-label={`Add ${m.title}`}
+                              onChange={(e) => setKeep((k) => (e.currentTarget.checked ? [...k, d.section.slug] : k.filter((x) => x !== d.section.slug)))} />
+                    <Stack gap={4} style={{ flex: 1 }}>
+                      <Group gap="xs"><Text fw={600}>{m.title}</Text>
+                        <Badge size="xs" color="graphite" tt="none">{d.new_page?.title ?? m.page}</Badge>
+                        <Badge size="xs" color={m.generator ? "teal" : "ink"} variant="light" tt="none">{m.generator ? `${m.generator} generator, no AI` : "AI agent"}</Badge>
+                      </Group>
+                      <Text size="sm">{d.explanation}</Text>
+                      {!m.generator && m.tools?.length ? <Text size="xs" c="dimmed" ff="monospace">{m.tools.join(", ")}</Text> : null}
+                      {d.warnings.map((w) => <Text key={w} size="xs" c="proof.7">{w}</Text>)}
+                    </Stack>
+                  </Group>
+                </Sheet>
+              );
+            })}
+            <Group>
+              <Button loading={busy === "adding"} disabled={!keep.length} onClick={addSelected}>
+                Add {keep.length} section{keep.length === 1 ? "" : "s"}
+              </Button>
+              <Button variant="default" onClick={() => setBatch([])}>Back</Button>
+            </Group>
+          </Stack>
+        ) : kind === "ideas" && !edit ? (
+          <Stack>
+            <Text size="sm" c="dimmed">Suggestions based on your sources and what the paper doesn't cover yet. Pick any number and build them together.</Text>
+            <Button w="fit-content" variant="default" loading={busy === "suggest"} disabled={!!busy} onClick={suggest}>
+              {ideas.length ? "Suggest different ones" : "Suggest sections"}
+            </Button>
+            {ideas.length > 0 && (
+              <>
+                <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                  {ideas.map((i) => {
+                    const on = picked.includes(i.request);
+                    return (
+                      <Sheet key={i.title} withBorder p="sm" radius="sm" style={{ cursor: "pointer", outline: on ? "2px solid var(--ink)" : undefined }}
+                             onClick={() => setPicked((p) => (on ? p.filter((x) => x !== i.request) : [...p, i.request]))}>
+                        <Group align="flex-start" wrap="nowrap" gap="sm">
+                          <Checkbox mt={2} checked={on} readOnly aria-label={`Pick ${i.title}`} />
+                          <Stack gap={4}>
+                            <Group gap="xs"><Text fw={600}>{i.title}</Text><Badge size="xs" color="graphite" tt="none">{i.uses || "AI agent"}</Badge></Group>
+                            <Text size="sm" c="dimmed">{i.why}</Text>
+                          </Stack>
+                        </Group>
+                      </Sheet>
+                    );
+                  })}
+                </SimpleGrid>
+                <Button w="fit-content" loading={busy === "many"} disabled={!picked.length || !!busy} onClick={() => draftMany({ requests: picked })}>
+                  Build {picked.length || ""} selected
+                </Button>
+              </>
+            )}
+          </Stack>
+        ) : (
+          <Stack>
+            <Text size="sm" c="dimmed">
+              {edit ? "Say what to change. You'll see the result before it's kept."
+                : kind === "many" ? "Describe a page or a theme. The designer drafts a set of sections that work together, and you pick which to add."
                 : "Say what you want in the paper. The designer uses a no-AI generator when one fits, otherwise picks the exact tools an AI section needs."}
-        </Text>
-        <Textarea autosize minRows={3} autoFocus value={request} placeholder={examples[0]} onChange={(e) => setRequest(e.currentTarget.value)}
-                  onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && request.trim() && draft(request)} />
-        <Group gap={6}>{examples.map((x) => <Chip key={x} size="xs" checked={false} onChange={() => setRequest(x)}>{x}</Chip>)}</Group>
-        <Group>
-          <Button loading={busy === "draft"} disabled={!request.trim() || !!busy} onClick={() => draft(request)}>{edit ? "Make the change" : "Draft section"}</Button>
-          {!edit && <Button variant="default" loading={busy === "suggest"} disabled={!!busy} onClick={suggest}>Suggest sections for me</Button>}
-        </Group>
-        {ideas.length > 0 && (
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            {ideas.map((i) => (
-              <Sheet key={i.title} withBorder p="sm" radius="sm">
-                <Stack gap={6}>
-                  <Group justify="space-between" wrap="nowrap"><Text fw={600}>{i.title}</Text><Badge size="xs" color="graphite" tt="none">{i.uses || "AI agent"}</Badge></Group>
-                  <Text size="sm" c="dimmed">{i.why}</Text>
-                  <Button size="xs" variant="default" w="fit-content" disabled={!!busy} onClick={() => draft(i.request)}>Build this</Button>
-                </Stack>
-              </Sheet>
-            ))}
-          </SimpleGrid>
+            </Text>
+            <Textarea autosize minRows={3} autoFocus value={request} placeholder={examples[0]} onChange={(e) => setRequest(e.currentTarget.value)}
+                      onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && request.trim() && (kind === "many" ? draftMany({ request, count }) : draftOne(request))} />
+            <Group gap={6}>{examples.map((x) => <Chip key={x} size="xs" checked={false} onChange={() => setRequest(x)}>{x}</Chip>)}</Group>
+            <Group align="flex-end">
+              {kind === "many" && !edit && (
+                <NumberInput label="How many" min={2} max={8} w={110} value={count} onChange={setCount} />
+              )}
+              {kind === "many" && !edit ? (
+                <Button loading={busy === "many"} disabled={!request.trim() || !!busy} onClick={() => draftMany({ request, count })}>Draft sections</Button>
+              ) : (
+                <Button loading={busy === "draft"} disabled={!request.trim() || !!busy} onClick={() => draftOne(request)}>{edit ? "Make the change" : "Draft section"}</Button>
+              )}
+            </Group>
+          </Stack>
         )}
       </Stack>
     </Modal>

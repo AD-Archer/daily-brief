@@ -476,6 +476,12 @@ version history.
                          store.list_sections())
             if kind == "suggest":
                 return JSONResponse({"ideas": await d.suggest()})
+            if kind == "many":
+                if b.get("requests"):
+                    return JSONResponse({"drafts": await d.draft_each([str(r) for r in b["requests"]])})
+                if not (b.get("request") or "").strip():
+                    return JSONResponse({"error": "Describe the sections you want."}, status_code=400)
+                return JSONResponse({"drafts": await d.draft_many(b["request"], b.get("count", 4))})
             if not (b.get("request") or "").strip():
                 return JSONResponse({"error": "Describe the section you want."}, status_code=400)
             return JSONResponse(await d.draft(b["request"], b.get("current")))
@@ -487,6 +493,9 @@ version history.
 
     async def designer_suggest(request: Request) -> JSONResponse:
         return await designer("suggest", request)
+
+    async def designer_many(request: Request) -> JSONResponse:
+        return await designer("many", request)
 
     # --- editions / builds --------------------------------------------------------------
 
@@ -536,6 +545,7 @@ version history.
         Route("/paper-pages", get_paper_pages, methods=["GET"]),
         Route("/paper-pages", put_paper_pages, methods=["PUT"]),
         Route("/designer/draft", designer_draft, methods=["POST"]),
+        Route("/designer/many", designer_many, methods=["POST"]),
         Route("/history", get_history, methods=["GET"]),
         Route("/history/restore", post_history_restore, methods=["POST"]),
         Route("/history/{commit}", get_history_diff, methods=["GET"]),

@@ -2,8 +2,13 @@
 title: Homelab
 page: day
 order: 50
-servers: [homeserver]
-tools: [arr_get_stack_health, arr_get_queue, arr_get_calendar, k8s_events_list, k8s_nodes_top]
+servers:
+- homeserver
+tools:
+- homeserver.arr_get_queue
+- homeserver.arr_get_calendar
+- homeserver.k8s_events_list
+- homeserver.k8s_nodes_top
 max_cards: 3
 ---
 A short homelab status. Only report what needs me:
