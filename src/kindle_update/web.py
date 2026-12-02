@@ -364,10 +364,11 @@ def create_app(config_path: str | Path = "config.yaml") -> Starlette:
             await asyncio.to_thread(history.restore, commit, path)
         except Exception as e:  # noqa: BLE001
             return JSONResponse({"error": str(e)}, status_code=400)
-        entry = next(iter(await asyncio.to_thread(history.log, None, 200)), None)
         label = path.removeprefix("sections/").removesuffix(".md")
-        subject = next((c["subject"] for c in await asyncio.to_thread(history.log, None, 500) if c["commit"] == commit), "")
+        found = await asyncio.to_thread(db.find_changeset, commit)
+        subject = found["subject"] if found else ""
         await committer.flush(f"Restore {label} to “{subject[:40]}” ({commit[:7]})" if subject else f"Restore {label}")
+        entry = next(iter(await asyncio.to_thread(history.log, None, 1)), None)
         return JSONResponse({"ok": True, "head": entry})
 
     # --- sports helpers (favorite teams picker) ---------------------------------------------------

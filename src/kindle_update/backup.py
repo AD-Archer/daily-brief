@@ -182,6 +182,7 @@ def first_run(store: Store, root: Path, config_file: Path | None = None,
     imported = {k: v for k, v in n.items() if v}
     if imported:
         log(f"[store] Imported into {store.path}: " + ", ".join(f"{k} {v}" for k, v in imported.items()))
+    if imported and store.path.parent.parent == Path(root).resolve():
         log("[store] The old files (config.yaml, sections/, data/editions/, data/state/, data/history.git) are no "
             "longer read and can be removed. Back up with `kindle-update export DIR`.")
     if seeded:
