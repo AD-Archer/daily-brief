@@ -85,14 +85,14 @@ export default function ControlView() {
   const jobs = (status?.jobs ?? []).filter((j) => BUTTONS[j.name]);
   return (
     <main className="control">
-      <Stack gap={4} mb="lg" px={4}>
-        <Title order={1} fz="1.5rem">{status?.title || "The paper"}</Title>
-        <Text c="dimmed" size="sm">{new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}</Text>
-      </Stack>
+      <div className="control-head">
+        <Title order={1} fz="1.4rem">{status?.title || "The paper"}</Title>
+        <Text c="dimmed" size="sm" mt={2}>{new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}</Text>
+      </div>
 
       <div className="leaf">
         {locked ? (
-          <form onSubmit={(e) => (e.preventDefault(), pasted.trim() && saveToken(pasted.trim()))}>
+          <form className="control-sec" onSubmit={(e) => (e.preventDefault(), pasted.trim() && saveToken(pasted.trim()))}>
             <Stack>
               <Title order={2}>A token is needed</Title>
               <Text size="sm" c="dimmed">
@@ -106,8 +106,8 @@ export default function ControlView() {
         ) : !status ? (
           <Group justify="center" py="xl"><Loader /></Group>
         ) : (
-          <Stack gap="xl">
-            <Stack gap={6}>
+          <>
+            <Stack gap={6} className="control-sec">
               <Text size="sm" c="dimmed">
                 {ed ? `Latest edition, ${new Date(ed.date + "T12:00").toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}` : "No edition yet"}
               </Text>
@@ -121,13 +121,13 @@ export default function ControlView() {
               )}
             </Stack>
 
-            {jobs.length === 0 && <Text size="sm" c="dimmed">This token can't start any of these jobs.</Text>}
+            {jobs.length === 0 && <Text size="sm" c="dimmed" className="control-sec">This token can't start any of these jobs.</Text>}
             {jobs.map((j) => {
               const B = BUTTONS[j.name];
               const busy = !!j.running || starting === j.name;
               return (
-                <Stack key={j.name} gap={8} className="control-job">
-                  <Button className="control-run" fullWidth radius="xl" variant={j.name === "build" ? "filled" : "default"}
+                <Stack key={j.name} gap={8} className="control-sec">
+                  <Button className="control-run" fullWidth variant={j.name === "build" ? "filled" : "default"}
                           leftSection={busy ? <Loader size={18} color={j.name === "build" ? "white" : undefined} /> : <B.icon size={20} />}
                           disabled={busy} onClick={() => run(j.name)}>
                     {busy ? `${B.label}: running` : B.label}
@@ -149,8 +149,8 @@ export default function ControlView() {
                 </Stack>
               );
             })}
-            {message && <Text size="sm" ta="center" c={message.bad ? "proof" : undefined} role="status">{message.text}</Text>}
-          </Stack>
+            {message && <Text size="sm" ta="center" c={message.bad ? "proof" : undefined} role="status" className="control-sec">{message.text}</Text>}
+          </>
         )}
       </div>
 

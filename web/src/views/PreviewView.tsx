@@ -38,18 +38,18 @@ export default function PreviewView({ editions, build, previewKey }: { editions:
         <Group gap="xs">
           <Select w={150} size="sm" aria-label="Edition" value={date} onChange={setDate} data={editions.map((e) => e.date)} allowDeselect={false} />
           {date && <Button component="a" href={`/editions/${date}.epub`} variant="default" leftSection={<IconDownload size={15} />}>EPUB</Button>}
-          <Button variant="light" leftSection={<IconMail size={15} />} disabled={!date} onClick={send}>Send to Kindle</Button>
+          <Button variant="default" leftSection={<IconMail size={15} />} disabled={!date} onClick={send}>Send to Kindle</Button>
         </Group>
       </Group>
       {ed && ed.notes.length > 0 && (
         <Text size="sm" c="dimmed" className="measure">Press notes: {ed.notes.join(" ")}</Text>
       )}
-      <Group gap="sm" justify="center">
+      <div className="toolbar">
         <SegmentedControl value={mode} onChange={setMode} data={[{ value: "kindle", label: "E-reader" }, { value: "web", label: "Web page" }]} />
         <SegmentedControl value={size} onChange={(v) => setSize(v as keyof typeof SIZES)}
                           data={[{ value: "kindle", label: "Kindle" }, { value: "paperwhite", label: "Paperwhite" }, { value: "phone", label: "Phone" }, { value: "wide", label: "Wide" }]} />
-        <Button variant="subtle" color="pencil" leftSection={<IconTerminal2 size={15} />} onClick={() => setLog((l) => !l)}>{log ? "Hide build log" : "Build log"}</Button>
-      </Group>
+        <Button variant="subtle" color="pencil" ml="auto" leftSection={<IconTerminal2 size={15} />} onClick={() => setLog((l) => !l)}>{log ? "Hide build log" : "Build log"}</Button>
+      </div>
       <Collapse in={log}>
         <Box className="well" p="md" mah={260} style={{ overflow: "auto" }}>
           <Text size="xs" ff="monospace" style={{ whiteSpace: "pre-wrap" }}>{build.state?.log.join("\n") || "No build output yet."}</Text>

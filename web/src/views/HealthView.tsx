@@ -33,7 +33,7 @@ export default function HealthView() {
         </Group>
       </div>
 
-      <div className="leaf">
+      <div className="leaf leaf-pad">
         {!data ? <Loader /> : (
           <Stack gap="lg">
             <Text size="sm" c="dimmed">
@@ -46,7 +46,7 @@ export default function HealthView() {
               </div>
             )}
             {data.sections.length > 0 && (
-              <div role="table" aria-label="Section health">
+              <div role="table" aria-label="Section health" className="htable">
                 <div className="hrow hrow-head" role="row">
                   <span>Section</span><span>Last build</span><span>Cards</span><span>Time</span><span>Model</span>
                 </div>

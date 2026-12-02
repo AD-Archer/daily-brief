@@ -1,33 +1,40 @@
 /*
- * Warm and quiet. One writing surface (the leaf) per screen sits on a stone desk; fields are soft wells
- * rather than boxes; slate marks actions and the current place; highlighter marks what needs a look.
+ * Paper and ink, ruled. The editor is a quiet document tool: a header bar, side panels and a white writing
+ * pane, each with a real edge. Small radii (2 / 4 / 6), no pills. Lists are ruled, not stacks of bubbles.
+ * Slate marks actions and the current place; highlighter marks what needs a look; proof red is for errors.
  */
 :root {
-  --desk: #fafaf7;
-  --leaf: #ffffff;
-  --well: #f4f4f1;
-  --well-hover: #ebebe7;
-  --rule: #e2e2de;
-  --edge: #c9c9c4;
+  --desk: #fafaf7;        /* page background on single-column screens */
+  --leaf: #ffffff;        /* writing surfaces: the editor pane, sheets, header, overlays */
+  --panel: #f4f4f0;       /* side panels: the folio and the proof */
+  --well: #f1f1ed;        /* logs, diffs, table heads, segmented tracks */
+  --well-hover: #e9e9e4;  /* hover on rows and wells */
+  --rule: #e4e4df;        /* hairlines inside a surface */
+  --line: #d6d6d0;        /* edges between regions and around sheets */
+  --edge: #c4c4be;        /* input and button borders */
   --ink: #161616;
   --pencil: #5e5e5a;
   --slate: #3b5b7a;
-  --slate-soft: #e8eef4;
+  --slate-soft: #e6edf4;
   --slate-ink: #2f4a64;
   --hl: #f3dc5c;
   --hl-soft: #fbf1c2;
+  --hl-edge: #e3c94c;
   --proof: #b03a2e;
-  --lift: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -14px rgba(0, 0, 0, 0.12);
+  --lift: 0 2px 4px rgba(0, 0, 0, 0.06), 0 12px 28px -10px rgba(0, 0, 0, 0.2);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --header-h: 52px;
   color-scheme: light;
 }
 [data-mantine-color-scheme="dark"] {
   --desk: #141414;
   --leaf: #1e1e1e;
-  --well: #262626;
-  --well-hover: #303030;
-  --rule: #2e2e2e;
-  --edge: #444444;
+  --panel: #181818;
+  --well: #242424;
+  --well-hover: #2c2c2c;
+  --rule: #2c2c2c;
+  --line: #363636;
+  --edge: #4a4a4a;
   --ink: #ececec;
   --pencil: #a3a3a3;
   --slate: #9fb7cf;
@@ -35,8 +42,9 @@
   --slate-ink: #bfd0e1;
   --hl: #e8cf4a;
   --hl-soft: #3b3520;
+  --hl-edge: #5c5126;
   --proof: #e08a7f;
-  --lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px -14px rgba(0, 0, 0, 0.6);
+  --lift: 0 2px 4px rgba(0, 0, 0, 0.4), 0 14px 32px -10px rgba(0, 0, 0, 0.7);
   color-scheme: dark;
 }
 
@@ -44,7 +52,7 @@
 body { background: var(--desk); color: var(--ink); -webkit-font-smoothing: antialiased; }
 ::selection { background: var(--hl-soft); color: var(--ink); }
 input, textarea { caret-color: var(--slate); }
-* { scrollbar-width: thin; scrollbar-color: var(--well-hover) transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 :focus-visible { outline: 2px solid var(--slate); outline-offset: 2px; }
 .mantine-Input-input:focus-visible { outline: none; }
 a { text-underline-offset: 3px; }
@@ -53,237 +61,344 @@ p, .mantine-Text-root, .mantine-InputWrapper-description { text-wrap: pretty; }
 h1, h2, h3, .mantine-Title-root { text-wrap: balance; }
 /* Slate text on the soft slate tint needs the deeper shade to stay above 4.5:1. */
 html:root[data-mantine-color-scheme="light"] { --mantine-color-slate-light-color: var(--mantine-color-slate-8); }
+html:root[data-mantine-color-scheme] {
+  --app-shell-border-color: var(--line);
+  --mantine-color-disabled: var(--well); --mantine-color-disabled-color: var(--pencil); --mantine-color-disabled-border: var(--rule);
+  --mantine-color-error: var(--proof);
+}
 
-/* Fields: white with a clear edge; the edge darkens on hover and turns slate on focus. */
+/* ---------- controls ---------- */
+/* Fields: the leaf colour with a clear edge; the edge darkens on hover and turns slate on focus. */
 [data-mantine-color-scheme] .mantine-Input-wrapper[data-variant="default"] {
   --input-bd: var(--edge); --input-bg: var(--leaf); --input-bd-focus: var(--slate);
 }
 .mantine-focus-auto:focus-visible { outline-color: var(--slate); }
-.mantine-Input-input { transition: background-color 160ms var(--ease), border-color 160ms var(--ease); }
+.mantine-Input-input { transition: background-color 150ms var(--ease), border-color 150ms var(--ease); }
 .mantine-Input-input:not(:disabled):hover { border-color: var(--pencil); }
 .mantine-Input-input:focus, .mantine-Input-input:focus-within { background-color: var(--leaf); border-color: var(--slate); }
-.mantine-InputWrapper-label { margin-bottom: 4px; }
+.mantine-InputWrapper-label { margin-bottom: 4px; font-weight: 500; }
+.mantine-InputWrapper-description { margin-bottom: 6px; line-height: 1.45; }
 
-/* Neutral buttons are a paper tab: the leaf colour with a faint edge, so they read on the desk and on the leaf. */
+/* Neutral buttons: the leaf colour with the same edge as a field. */
 .mantine-Button-root[data-variant="default"], .mantine-ActionIcon-root[data-variant="default"] {
-  background-color: var(--leaf); border: 1px solid var(--rule); color: var(--ink);
-}
-/* Disabled controls fade into the paper instead of Mantine's cool grey. */
-html:root[data-mantine-color-scheme] {
-  --mantine-color-disabled: var(--well); --mantine-color-disabled-color: var(--pencil); --mantine-color-disabled-border: transparent;
-  --mantine-color-error: var(--proof);
-}
-.mantine-Button-root[data-variant="default"]:disabled, .mantine-ActionIcon-root[data-variant="default"]:disabled {
-  color: var(--pencil); opacity: 0.6;
+  background-color: var(--leaf); border: 1px solid var(--edge); color: var(--ink);
 }
 .mantine-Button-root[data-variant="default"]:not(:disabled):hover,
 .mantine-ActionIcon-root[data-variant="default"]:not(:disabled):hover { background-color: var(--well); }
-.mantine-InputWrapper-description { margin-bottom: 6px; line-height: 1.45; }
-
-/* ---------- shell ---------- */
-.shell-header { background: var(--desk); border-bottom: 0; }
-.wordmark {
-  font-family: Literata, Georgia, serif; font-weight: 700; font-size: 1.2rem; letter-spacing: -0.01em; line-height: 1.1;
-  white-space: nowrap;
+.mantine-Button-root[data-variant="default"]:disabled, .mantine-ActionIcon-root[data-variant="default"]:disabled {
+  color: var(--pencil); opacity: 0.6;
 }
-
-/* Top navigation: plain words; the current place sits in a soft slate pill. */
-.topnav { display: flex; gap: 2px; min-width: 0; }
-.topnav a {
-  padding: 7px 12px; border-radius: 999px; color: var(--pencil); text-decoration: none; font-weight: 500;
-  font-size: 0.9rem; white-space: nowrap; transition: background-color 160ms var(--ease), color 160ms var(--ease);
+.mantine-Button-root[data-variant="subtle"]:disabled, .mantine-ActionIcon-root[data-variant="subtle"]:disabled {
+  background: transparent; border-color: transparent; opacity: 0.55;
 }
-.topnav a:hover { color: var(--ink); background: var(--well); }
-.topnav a[aria-current="page"] { color: var(--slate-ink); background: var(--slate-soft); }
+.mantine-Button-root, .mantine-ActionIcon-root { transition: background-color 150ms var(--ease), border-color 150ms var(--ease); }
 
-/* The same places as a list, inside the phone drawer. */
-.drawernav { display: grid; gap: 2px; }
-.drawernav a {
-  padding: 10px 14px; border-radius: 12px; color: var(--ink); text-decoration: none; font-weight: 500;
+/* Segmented controls: a ruled track with the chosen option as a raised leaf. */
+.mantine-SegmentedControl-root { background: var(--well); border: 1px solid var(--rule); padding: 2px; }
+.mantine-SegmentedControl-indicator { background: var(--leaf); border: 1px solid var(--edge); box-shadow: none; }
+.mantine-SegmentedControl-label { color: var(--pencil); }
+.mantine-SegmentedControl-label[data-active] { color: var(--ink); }
+
+/* Day chips are toggle buttons. */
+.mantine-Chip-label { border: 1px solid var(--edge); background: var(--leaf); }
+.mantine-Chip-label[data-checked] { border-color: var(--slate); background: var(--slate-soft); color: var(--slate-ink); }
+
+.mantine-Badge-root { font-weight: 500; letter-spacing: 0; }
+
+/* Accordions are ruled rows, not filled blocks. */
+.mantine-Accordion-item[data-variant="default"], .mantine-Accordion-root[data-variant="default"] .mantine-Accordion-item {
+  border-bottom: 1px solid var(--rule);
 }
-.drawernav a[aria-current="page"] { color: var(--slate-ink); background: var(--slate-soft); }
+.mantine-Accordion-control { padding-inline: 4px; }
+.mantine-Accordion-control:hover { background: var(--well); }
+.mantine-Accordion-root[data-variant="contained"] .mantine-Accordion-item { border-color: var(--rule); background: var(--leaf); }
 
-.shell-side { background: var(--desk); border: 0; }
-
-/* Overlays are leaves too: they float above the desk in the writing-surface colour. */
+/* ---------- overlays ---------- */
 .mantine-Modal-content, .mantine-Modal-header, .mantine-Drawer-content, .mantine-Drawer-header { background: var(--leaf); }
+.mantine-Modal-content { border: 1px solid var(--line); }
+.mantine-Modal-header, .mantine-Drawer-header { border-bottom: 1px solid var(--rule); min-height: 56px; }
+.mantine-Modal-body, .mantine-Drawer-body { padding-top: 20px; }
+.mantine-Modal-title { font-family: Literata, Georgia, serif; }
 .mantine-Menu-dropdown, .mantine-Popover-dropdown, .mantine-Combobox-dropdown, .mantine-Select-dropdown,
 .mantine-MultiSelect-dropdown, .mantine-TagsInput-dropdown {
-  background: var(--leaf); border: 1px solid var(--rule);
+  background: var(--leaf); border: 1px solid var(--line);
 }
-.mantine-Modal-title { font-family: Literata, Georgia, serif; }
+.mantine-Menu-item { border-radius: 4px; }
+.mantine-Notification-root { border: 1px solid var(--line); box-shadow: var(--lift); }
 
-/* ---------- the leaf: the one writing surface per screen ---------- */
-.leaf {
-  background: var(--leaf); border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--lift); padding: 32px 36px;
+/* ---------- shell: a header bar with a rule ---------- */
+.shell-header { background: var(--leaf); border-bottom: 1px solid var(--line); }
+.wordmark {
+  font-family: Literata, Georgia, serif; font-weight: 700; font-size: 1.1rem; letter-spacing: -0.01em; line-height: 1.1;
+  white-space: nowrap; padding-right: 20px; margin-right: 4px; border-right: 1px solid var(--rule);
 }
-@media (max-width: 48em) {
-  .leaf { padding: 22px 18px; border-radius: 12px; }
+
+/* Top navigation: plain words; the current place is underlined in slate along the header's rule. */
+.topnav-wrap { align-self: stretch; }
+/* The header holds the nav from 64em; below that it moves behind the burger. Build is icon-only below 72em. */
+@media (max-width: 63.99em) { .topnav-wrap { display: none !important; } .wordmark { border-right: 0; } }
+@media (min-width: 64em) { .narrow-only { display: none !important; } }
+@media (max-width: 71.99em) { .build-full { display: none !important; } }
+@media (min-width: 72em) { .build-icon { display: none !important; } }
+@media (max-width: 79.99em) { .roomy-only { display: none !important; } }
+.topnav { display: flex; height: 100%; min-width: 0; }
+.topnav a {
+  display: flex; align-items: center; padding: 2px 9px 0; border-bottom: 2px solid transparent;
+  color: var(--pencil); text-decoration: none; font-weight: 500; font-size: 0.9rem; white-space: nowrap;
+  transition: color 150ms var(--ease), border-color 150ms var(--ease);
 }
+.topnav a:hover { color: var(--ink); border-bottom-color: var(--edge); }
+.topnav a[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--slate); }
+.topnav a:focus-visible { outline-offset: -2px; }
 
-/* A centred column for the single-leaf screens. */
-.page { margin-inline: auto; }
+/* The same places as a list, inside the narrow-screen panel. */
+.drawernav { display: grid; padding: 8px 0; }
+.drawernav a {
+  padding: 9px 16px; color: var(--ink); text-decoration: none; font-weight: 500; font-size: 0.92rem;
+}
+.drawernav a:hover { background: var(--well-hover); }
+.drawernav a[aria-current="page"] { color: var(--slate-ink); background: var(--slate-soft); font-weight: 600; }
+.drawernav a:focus-visible { outline-offset: -2px; }
 
-/* A page heading that sits on the desk, above the leaf. */
-.page-head { margin-bottom: 24px; }
-.page-head p { max-width: 58ch; }
+.shell-side { background: var(--panel); }
 
-/* Settings-style groups: what it is on the left, the fields on the right. */
-.group { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px 40px; padding: 28px 0; }
-.group:first-child { padding-top: 0; }
-.group:last-child { padding-bottom: 0; }
+/* ---------- single-column screens: a heading, then a ruled sheet ---------- */
+.page { margin-inline: auto; padding-bottom: 48px; }
+.page-head { margin-bottom: 20px; }
+.page-head p { max-width: 62ch; }
+
+/* The sheet: the one writing surface on a screen. A full edge, no shadow. */
+.leaf { background: var(--leaf); border: 1px solid var(--line); border-radius: 4px; padding: 0; }
+.leaf-pad { padding: 24px 28px; }
+@media (max-width: 48em) { .leaf-pad { padding: 18px 16px; } }
+
+/* Settings-style groups: what it is on the left, the fields on the right, split by a rule. */
+.group { display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr); gap: 16px 40px; padding: 24px 28px; }
 .group + .group { border-top: 1px solid var(--rule); }
-.group-title { margin: 0; font-family: Literata, Georgia, serif; font-weight: 600; font-size: 1.05rem; line-height: 1.3; }
+.group-title { margin: 0; font-family: Literata, Georgia, serif; font-weight: 600; font-size: 1rem; line-height: 1.35; }
 .group-note { color: var(--pencil); font-size: 0.85rem; line-height: 1.5; margin: 6px 0 0; max-width: 40ch; }
 @media (max-width: 56em) {
-  .group { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .group { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 20px 16px; }
 }
 
-/* A soft inset area for logs, diffs and repeating rows. */
-.well { background: var(--well); border-radius: 12px; }
+/* A small ruled box for logs and diffs. */
+.well { background: var(--well); border: 1px solid var(--rule); border-radius: 4px; }
 
-/* A tappable choice (AI ideas, drafts to keep). */
+/* A ruled bar of controls above a view (Preview). */
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px;
+  background: var(--leaf); border: 1px solid var(--line); border-radius: 4px;
+}
+
+/* A choice in a list (AI ideas, drafts to keep): a bordered box that turns slate when picked. */
 .choice {
-  background: var(--well); border: 1px solid transparent; border-radius: 14px; padding: 14px 16px;
-  transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
+  background: var(--leaf); border: 1px solid var(--rule); border-radius: 4px; padding: 12px 14px;
+  transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
 }
 .choice[data-on] { background: var(--slate-soft); border-color: var(--slate); }
 .choice[data-clickable] { cursor: pointer; }
-.choice[data-clickable]:hover { border-color: var(--rule); }
+.choice[data-clickable]:hover { border-color: var(--edge); }
 .choice[data-on][data-clickable]:hover { border-color: var(--slate); }
 
 /* Status: a small drawn dot beside plain words. */
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--pencil); flex: none; }
 .dot[data-tone="ok"] { background: var(--slate); }
 .dot[data-tone="bad"] { background: var(--proof); }
-.dot[data-tone="look"] { background: var(--hl); box-shadow: 0 0 0 1px rgba(120, 95, 0, 0.35); }
-
-/* ---------- the folio: pages and sections in reading order ---------- */
-.folio-page { font-family: Literata, Georgia, serif; font-weight: 600; font-size: 0.95rem; }
-.folio-head { position: relative; padding: 6px 8px 6px 12px; border-radius: 10px; }
-.folio-row { position: relative; }
-.folio-item {
-  --nl-bg: var(--slate-soft); --nl-hover: var(--well); --nl-color: var(--slate-ink);
-  border-radius: 10px; padding: 7px 12px;
-}
-.folio-item .mantine-NavLink-label { font-weight: 500; }
-.folio-item[data-active] { background: var(--slate-soft); }
-.folio-item[data-active] .mantine-NavLink-label { color: var(--slate-ink); font-weight: 600; }
-.folio-item[data-off] .mantine-NavLink-label { text-decoration: line-through; color: var(--pencil); }
-.folio-kind { font-size: 0.75rem; color: var(--pencil); white-space: nowrap; }
-.folio-item[data-active] .folio-kind { color: var(--slate-ink); }
-.folio-menu {
-  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); opacity: 0;
-  transition: opacity 120ms var(--ease);
-}
-.folio-row:hover .folio-menu, .folio-row:focus-within .folio-menu, .folio-menu[data-expanded],
-.folio-head:hover .folio-menu, .folio-head:focus-within .folio-menu { opacity: 1; }
-.folio-row:hover .folio-kind, .folio-row:focus-within .folio-kind,
-.folio-row:has(.folio-menu[data-expanded]) .folio-kind { visibility: hidden; }
-@media (hover: none) {
-  .folio-menu { opacity: 1; }
-  .folio-kind { display: none; }
-}
+.dot[data-tone="look"] { background: var(--hl); box-shadow: inset 0 0 0 1px rgba(120, 95, 0, 0.45); }
 
 /* Highlighter: marks what needs the reader's eyes, and nothing else. */
 .needs-review { background: var(--hl-soft) !important; }
-.draft-note { background: var(--hl-soft); border-radius: 14px; padding: 16px 18px; }
+.draft-note, .reveal { background: var(--hl-soft); border: 1px solid var(--hl-edge); border-radius: 4px; padding: 14px 16px; }
+.reveal .mantine-Input-input { background-color: var(--leaf); }
+
+/* ---------- ruled lists: one bordered box, rows split by hairlines ---------- */
+.rows { border: 1px solid var(--rule); border-radius: 4px; background: var(--leaf); }
+.row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 10px 14px;
+}
+.row + .row { border-top: 1px solid var(--rule); }
+.row-meta { color: var(--pencil); font-size: 0.82rem; }
+.mono-wrap { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8rem; overflow-wrap: anywhere; }
+.list-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 14px;
+  background: var(--well); border-bottom: 1px solid var(--rule); color: var(--pencil); font-size: 0.8rem; font-weight: 500;
+  border-radius: 3px 3px 0 0;
+}
+
+/* ---------- Paper: folio | editor | proof ---------- */
+/* The folio: the paper's pages and sections in reading order, on the side panel. */
+.folio-tools { padding: 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.folio-foot { padding: 8px 12px; border-top: 1px solid var(--line); }
+.folio-group { padding: 4px 0 10px; }
+.folio-group + .folio-group { border-top: 1px solid var(--rule); }
+.folio-head { position: relative; display: flex; align-items: center; gap: 8px; padding: 10px 16px 4px; min-height: 36px; }
+.folio-page { font-family: Literata, Georgia, serif; font-weight: 600; font-size: 0.92rem; min-width: 0; flex: 1; }
+.folio-count { font-size: 0.75rem; color: var(--pencil); }
+.folio-row { position: relative; }
+.folio-item {
+  --nl-bg: var(--slate-soft); --nl-hover: var(--well-hover); --nl-color: var(--slate-ink);
+  border-radius: 0; padding: 6px 16px; min-height: 32px;
+}
+.folio-item .mantine-NavLink-label { font-weight: 400; font-size: 0.9rem; }
+.folio-item[data-active] { background: var(--slate-soft); }
+.folio-item[data-active] .mantine-NavLink-label { color: var(--slate-ink); font-weight: 600; }
+.folio-item[data-off] .mantine-NavLink-label { text-decoration: line-through; color: var(--pencil); }
+.folio-item:focus-visible { outline-offset: -2px; }
+.folio-kind { font-size: 0.75rem; color: var(--pencil); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.folio-item[data-active] .folio-kind { color: var(--slate-ink); }
+.folio-menu {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%); opacity: 0;
+  transition: opacity 120ms var(--ease);
+}
+.folio-head .folio-menu { top: calc(50% + 3px); }
+.folio-row:hover .folio-menu, .folio-row:focus-within .folio-menu, .folio-menu[data-expanded],
+.folio-head:hover .folio-menu, .folio-head:focus-within .folio-menu { opacity: 1; }
+.folio-row:hover .folio-kind, .folio-row:focus-within .folio-kind, .folio-head:hover .folio-count,
+.folio-head:focus-within .folio-count, .folio-row:has(.folio-menu[data-expanded]) .folio-kind { visibility: hidden; }
+@media (hover: none) {
+  .folio-menu { opacity: 1; }
+  .folio-kind, .folio-count { display: none; }
+}
+
+/* The editor pane: the white writing surface between the panels, with its own toolbar. */
+.editor-pane { background: var(--leaf); min-height: 100dvh; }
+.pane-bar {
+  position: sticky; top: var(--app-shell-header-offset, var(--header-h)); z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+  min-height: 48px; padding: 6px 16px 6px 24px; background: var(--leaf); border-bottom: 1px solid var(--rule);
+}
+.pane-where { display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 0.85rem; color: var(--pencil); }
+.pane-where b { color: var(--ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc { max-width: 800px; padding: 28px 40px 64px; }
+.doc-block + .doc-block { border-top: 1px solid var(--rule); padding-top: 24px; }
+@media (max-width: 48em) {
+  .pane-bar { padding: 6px 12px; }
+  .doc { padding: 20px 16px 48px; }
+}
+
+/* Split button: a run button joined to its menu. */
+.split { display: inline-flex; }
+.split > :first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split > :last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+.split-filled > :last-child { margin-left: 0; border-left: 1px solid rgba(255, 255, 255, 0.35); }
+[data-mantine-color-scheme="dark"] .split-filled > :last-child { border-left-color: rgba(0, 0, 0, 0.35); }
 
 /* The section title, typed straight onto the page. */
 .title-input input {
-  font-family: Literata, Georgia, serif; font-size: 1.75rem; font-weight: 600; line-height: 1.2; height: auto;
+  font-family: Literata, Georgia, serif; font-size: 1.6rem; font-weight: 600; line-height: 1.25; height: auto;
   padding: 0; background: transparent !important; border: 0 !important; letter-spacing: -0.005em;
 }
-@media (max-width: 48em) { .title-input input { font-size: 1.4rem; } }
+@media (max-width: 48em) { .title-input input { font-size: 1.35rem; } }
 
 /* The reporter's brief is prose, so it is set in the reading face. */
 .brief textarea { font-family: Literata, Georgia, serif; font-size: 0.98rem; line-height: 1.65; }
 
-/* ---------- the proof: an e-reader showing the real page ---------- */
-.proof-wrap { display: flex; justify-content: center; align-items: flex-start; padding: 4px 0 24px; }
+/* The proof pane: a ruled head, then an e-reader showing the real page. */
+.pane-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px;
+  padding: 6px 10px 6px 16px; border-bottom: 1px solid var(--rule);
+}
+.pane-title { font-family: Literata, Georgia, serif; font-weight: 600; font-size: 0.92rem; line-height: 1.2; }
+.proof-wrap { display: flex; justify-content: center; align-items: flex-start; padding: 20px 0 24px; }
 .proof {
   --bezel: #2a2a2a;
-  background: var(--bezel); border-radius: 24px; padding: 20px 16px 44px; position: relative; max-width: 100%;
-  box-shadow: 0 1px 0 #4a4845 inset, 0 2px 4px rgba(40, 30, 20, 0.12), 0 24px 48px -20px rgba(40, 30, 20, 0.45);
+  background: var(--bezel); border-radius: 18px; padding: 18px 14px 40px; position: relative; max-width: 100%;
+  box-shadow: 0 1px 0 #4a4a4a inset, 0 2px 4px rgba(0, 0, 0, 0.1), 0 20px 40px -20px rgba(0, 0, 0, 0.4);
 }
 .proof::after {
-  content: ""; position: absolute; left: 50%; bottom: 16px; width: 34px; height: 6px; margin-left: -17px;
-  border-radius: 3px; background: #45433f;
+  content: ""; position: absolute; left: 50%; bottom: 15px; width: 34px; height: 5px; margin-left: -17px;
+  border-radius: 3px; background: #464646;
 }
 .proof iframe {
-  display: block; border: 0; background: #f2f1ec; filter: grayscale(1) contrast(1.05); border-radius: 3px;
+  display: block; border: 0; background: #f2f1ec; filter: grayscale(1) contrast(1.05); border-radius: 2px;
   max-width: calc(100vw - 72px);
 }
 .proof.web iframe { filter: none; background: #fff; }
 [data-mantine-color-scheme="dark"] .proof {
-  --bezel: #3a3a3a;
-  box-shadow: 0 1px 0 #55514c inset, 0 24px 48px -20px rgba(0, 0, 0, 0.7);
+  --bezel: #383838;
+  box-shadow: 0 1px 0 #525252 inset, 0 20px 40px -20px rgba(0, 0, 0, 0.8);
 }
 [data-mantine-color-scheme="dark"] .proof::after { background: #555555; }
+.build-log { margin: 12px 12px 0; padding: 8px 10px; max-height: 150px; overflow: auto; }
 
 /* ---------- Ask ---------- */
 .turn { max-width: 72ch; }
-.turn-user {
-  margin-left: auto; max-width: min(60ch, 88%); background: var(--well); border-radius: 18px 18px 6px 18px;
-  padding: 10px 16px;
-}
+.turn-label { font-size: 0.8rem; font-weight: 600; color: var(--pencil); margin-bottom: 6px; }
+.turn-user { background: var(--well); border: 1px solid var(--rule); border-radius: 4px; padding: 10px 14px; }
 .turn-reply { font-family: Literata, Georgia, serif; font-size: 1.02rem; line-height: 1.65; white-space: pre-wrap; }
 .starter {
-  display: block; width: 100%; text-align: left; background: var(--leaf); border-radius: 14px; padding: 12px 16px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); transition: background-color 160ms var(--ease);
+  display: block; width: 100%; text-align: left; padding: 10px 14px; transition: background-color 150ms var(--ease);
 }
-.starter:hover { background: var(--slate-soft); }
-.composer { background: var(--leaf); border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--lift); padding: 8px 8px 8px 16px; }
+.starter + .starter { border-top: 1px solid var(--rule); }
+.starter:hover { background: var(--well); }
+.starter:focus-visible { outline-offset: -2px; }
+.composer-bar {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; background: var(--leaf); border-top: 1px solid var(--line);
+  padding: 12px 16px 10px;
+}
+.composer { background: var(--leaf); border: 1px solid var(--edge); border-radius: 4px; padding: 6px 6px 6px 12px; }
+.composer:focus-within { border-color: var(--slate); }
 .composer textarea { background: transparent !important; border: 0 !important; padding-left: 0; }
 
 /* ---------- Travel ---------- */
-.stays { display: grid; gap: 6px; }
+.stays { border: 1px solid var(--rule); border-radius: 4px; }
 .stay {
   display: grid; grid-template-columns: 150px 150px minmax(140px, 1fr) minmax(0, 1.2fr) 120px 104px; gap: 10px;
-  align-items: center; padding: 10px 12px; border-radius: 14px;
+  align-items: center; padding: 9px 12px;
 }
+.stay + .stay { border-top: 1px solid var(--rule); }
 .stay[data-dismissed] { opacity: 0.55; }
-.stay-head { padding-top: 0; padding-bottom: 0; color: var(--pencil); font-size: 0.8rem; font-weight: 500; }
+.stay-head { padding-top: 7px; padding-bottom: 7px; background: var(--well); color: var(--pencil); font-size: 0.8rem; font-weight: 500; border-radius: 3px 3px 0 0; }
+.stay-new { background: var(--panel); border-radius: 0 0 3px 3px; }
 @media (max-width: 62em) {
   .stay { grid-template-columns: 1fr 1fr; }
   .stay-head { display: none; }
   .stay > .stay-place, .stay > .stay-why { grid-column: 1 / -1; }
-  .stay:not(.stay-new) { background: var(--well); }
-  .stay.needs-review { background: var(--hl-soft) !important; }
-  .stay:not(.stay-new) .mantine-Input-input { background-color: var(--leaf); }
 }
 
 /* ---------- History ---------- */
-.mantine-Timeline-root { --tl-color: var(--rule); }
-.mantine-Timeline-itemBullet { border-color: var(--slate); background: var(--leaf); }
+.hist-head {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; width: 100%;
+  padding: 11px 14px; text-align: left; transition: background-color 150ms var(--ease);
+}
+.hist-head:hover { background: var(--well); }
+.hist-head:focus-visible { outline-offset: -2px; }
+.hist-files { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.hist-body { padding: 4px 14px 14px 40px; }
+@media (max-width: 48em) { .hist-body { padding-left: 14px; } }
 .diff { margin: 0; font: 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
-.diff .add { background: rgba(63, 110, 83, 0.14); display: block; }
+.diff .add { background: rgba(59, 91, 122, 0.14); display: block; }
 .diff .del { background: rgba(176, 58, 46, 0.12); display: block; }
 .diff .hunk { color: var(--pencil); }
 .diff .meta { color: var(--pencil); opacity: 0.75; }
 
 /* ---------- Operations ---------- */
-/* The places under Operations: the same pills as the top nav, wrapping on phones. */
-.subnav { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-top: 12px; margin-left: -12px; }
-.subnav a {
-  padding: 6px 12px; border-radius: 999px; color: var(--pencil); text-decoration: none; font-weight: 500;
-  font-size: 0.875rem; white-space: nowrap; transition: background-color 160ms var(--ease), color 160ms var(--ease);
+/* The places under Operations: underlined tabs on a rule, like the top nav. */
+.subnav {
+  display: flex; gap: 22px; margin-top: 14px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none;
 }
-.subnav a:hover { color: var(--ink); background: var(--leaf); }
-.subnav a[aria-current="page"] { color: var(--slate-ink); background: var(--slate-soft); }
-@media (max-width: 48em) { .subnav { margin-left: -8px; } .subnav a { padding: 6px 8px; } }
+.subnav a {
+  padding: 8px 0 9px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--pencil); text-decoration: none;
+  font-weight: 500; font-size: 0.875rem; white-space: nowrap; transition: color 150ms var(--ease), border-color 150ms var(--ease);
+}
+.subnav a:hover { color: var(--ink); border-bottom-color: var(--edge); }
+.subnav a[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--slate); }
+@media (max-width: 48em) { .subnav { gap: 16px; } }
 
-/* A job run: one line (status, when, how, how long) that opens to its log. */
+/* Job runs: a ruled list of one-line runs that open to their log. */
+.runs { border: 1px solid var(--rule); border-radius: 4px; }
+.run + .run { border-top: 1px solid var(--rule); }
 .run-row {
   display: grid; grid-template-columns: 14px 112px minmax(0, 1fr) minmax(0, 1fr) 64px; gap: 10px; align-items: center;
-  width: 100%; padding: 7px 10px; border-radius: 10px; transition: background-color 120ms var(--ease);
+  width: 100%; padding: 7px 12px; transition: background-color 120ms var(--ease);
 }
 .run-row:hover { background: var(--well); }
+.run-row:focus-visible { outline-offset: -2px; }
 .run-chev { color: var(--pencil); }
 .run-dur { text-align: right; }
-.run-error { padding: 0 10px 6px 34px; overflow-wrap: anywhere; }
+.run-error { padding: 0 12px 8px 36px; overflow-wrap: anywhere; }
 .run-log {
-  margin: 4px 0 8px; padding: 10px 12px; max-height: 280px; overflow: auto;
+  margin: 0 12px 10px; padding: 10px 12px; max-height: 280px; overflow: auto;
   font: 12px/1.55 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word;
 }
 @media (max-width: 48em) {
@@ -291,22 +406,14 @@ html:root[data-mantine-color-scheme] {
   .run-trigger { display: none; }
 }
 
-/* Rows in a list on the leaf (snapshots, tokens, clippings, section health). */
-.rows { display: grid; gap: 4px; }
-.row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center;
-  padding: 10px 12px; border-radius: 12px; background: var(--well);
-}
-.row-meta { color: var(--pencil); font-size: 0.82rem; }
-.mono-wrap { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8rem; overflow-wrap: anywhere; }
-
-/* Section health: one row per section, restacked on narrow screens. */
+/* Section health: a ruled table, restacked on narrow screens. */
+.htable { border: 1px solid var(--rule); border-radius: 4px; }
 .hrow {
   display: grid; grid-template-columns: minmax(0, 1.4fr) 130px 64px 72px minmax(0, 1fr); gap: 4px 14px;
-  align-items: baseline; padding: 10px 12px; border-radius: 12px;
+  align-items: baseline; padding: 10px 14px;
 }
-.hrow + .hrow { border-top: 1px solid var(--rule); border-radius: 0; }
-.hrow-head { color: var(--pencil); font-size: 0.8rem; font-weight: 500; padding-top: 0; }
+.hrow + .hrow { border-top: 1px solid var(--rule); }
+.hrow-head { color: var(--pencil); font-size: 0.8rem; font-weight: 500; padding-top: 7px; padding-bottom: 7px; background: var(--well); border-radius: 3px 3px 0 0; }
 .hrow-detail { grid-column: 1 / -1; }
 @media (max-width: 56em) {
   .hrow { grid-template-columns: max-content max-content minmax(0, 1fr); align-items: center; gap: 4px 16px; }
@@ -316,24 +423,27 @@ html:root[data-mantine-color-scheme] {
 
 /* A highlight from the e-reader is reading, so it is set in the reading face. */
 .quote { font-family: Literata, Georgia, serif; font-size: 0.98rem; line-height: 1.6; margin: 0; }
-
-/* A new secret shown once: needs the reader's eyes until it is copied. */
-.reveal { background: var(--hl-soft); border-radius: 14px; padding: 16px 18px; }
-.reveal .mantine-Input-input { background-color: var(--leaf); }
+.quotes > * + * { border-top: 1px solid var(--rule); }
+.quotes > * { padding: 12px 0; }
+.quotes > :first-child { padding-top: 0; }
 
 /* ---------- phone control page ---------- */
 .control { max-width: 460px; margin: 0 auto; padding: 20px 16px 40px; min-height: 100vh; }
-.control-run { height: 64px; font-size: 1.05rem; }
-.control-job + .control-job { border-top: 1px solid var(--rule); padding-top: 16px; }
+.control-head { padding: 4px 2px 14px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.control-run { height: 56px; font-size: 1.02rem; }
+.control-sec { padding: 20px; }
+.control-sec + .control-sec { border-top: 1px solid var(--rule); }
+
+/* ---------- the unlock screen ---------- */
+.gate { width: min(420px, 100%); padding: 28px; }
 
 /* ---------- small pieces ---------- */
-.team-opt { padding: 6px 10px; border-radius: 10px; transition: background-color 120ms var(--ease); }
+.team-opt { padding: 6px 10px; border-radius: 4px; transition: background-color 120ms var(--ease); }
 .team-opt:not(:disabled):hover { background: var(--well); }
-.team-chip { background: var(--well); border-radius: 999px; padding: 4px 6px 4px 6px; }
-.list-row { background: var(--well); border-radius: 12px; padding: 10px 12px; }
-.list-row .mantine-Input-input { background-color: var(--leaf); }
+.team-chip { background: var(--leaf); border: 1px solid var(--rule); border-radius: 4px; padding: 4px 6px; }
+.list-row { background: var(--leaf); border: 1px solid var(--rule); border-radius: 4px; padding: 10px 12px; }
 
-.measure { max-width: 58ch; }
+.measure { max-width: 62ch; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }

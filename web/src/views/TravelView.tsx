@@ -66,7 +66,7 @@ export default function TravelView() {
         </Button>
       </Group>
 
-      <div className="leaf">
+      <div className="leaf leaf-pad">
         <Text size="sm" c="dimmed" mb="lg">
           {data?.last_scan ? `Last scanned ${new Date(data.last_scan).toLocaleString(undefined, { weekday: "long", hour: "numeric", minute: "2-digit" })}.` : "Not scanned yet."}
           {data?.schedule ? ` Scans automatically every ${data.schedule.replace(/^(\w+) /, (_, d) => d[0].toUpperCase() + d.slice(1) + " at ")}.` : ""}
@@ -79,7 +79,7 @@ export default function TravelView() {
               <span>From</span><span>To</span><span>Place</span><span>Why</span><span>Status</span><span />
             </div>
             {stays.length === 0 && (
-              <Text size="sm" c="dimmed" py="md">No trips found. Scan the calendar, or add one below.</Text>
+              <Text size="sm" c="dimmed" p="md" style={{ borderTop: "1px solid var(--rule)" }}>No trips found. Scan the calendar, or add one below.</Text>
             )}
             {stays.map((s) => (
               <div key={s.id} role="listitem" className={`stay${s.status === "detected" ? " needs-review" : ""}`} data-dismissed={s.status === "dismissed" || undefined}>
@@ -107,7 +107,7 @@ export default function TravelView() {
                 </Group>
               </div>
             ))}
-            <div className="stay stay-new" style={{ borderTop: "1px solid var(--rule)", borderRadius: 0, marginTop: 8, paddingTop: 18 }}>
+            <div className="stay stay-new">
               <TextInput type="date" size="sm" aria-label="New stay from" value={adding.from} onChange={(e) => setAdding({ ...adding, from: e.currentTarget.value })} />
               <TextInput type="date" size="sm" aria-label="New stay to" value={adding.to} onChange={(e) => setAdding({ ...adding, to: e.currentTarget.value })} />
               <TextInput className="stay-place" size="sm" placeholder="City, Region" aria-label="New stay place" value={adding.place} onChange={(e) => setAdding({ ...adding, place: e.currentTarget.value })} />

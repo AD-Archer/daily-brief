@@ -59,7 +59,7 @@ export default function JobsView() {
       </div>
 
       <div className="leaf">
-        {!data ? <Loader /> : data.jobs.map((job) => (
+        {!data ? <div className="leaf-pad"><Loader /></div> : data.jobs.map((job) => (
           <section key={job.name} className="group">
             <div>
               <h2 className="group-title">{job.title}</h2>
@@ -94,15 +94,14 @@ function JobHead({ job, onRun, sections }: { job: Job; onRun: (j: Job, p?: Recor
             : "Hasn't run yet."}
         </Text>
         {job.name === "build" ? (
-          <Group gap={0} wrap="nowrap">
+          <div className="split">
             <Button variant="default" leftSection={busy ? <Loader size={14} /> : <IconPlayerPlay size={15} />} disabled={busy}
-                    style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }} onClick={() => onRun(job)}>
+                    onClick={() => onRun(job)}>
               {busy ? "Running" : RUN_LABEL.build}
             </Button>
             <Menu position="bottom-end">
               <Menu.Target>
-                <ActionIcon variant="default" size={36} disabled={busy} aria-label="More ways to build"
-                            style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderLeft: 0 }}>
+                <ActionIcon variant="default" size={36} disabled={busy} aria-label="More ways to build">
                   <IconChevronDown size={15} />
                 </ActionIcon>
               </Menu.Target>
@@ -111,7 +110,7 @@ function JobHead({ job, onRun, sections }: { job: Job; onRun: (j: Job, p?: Recor
                 <Menu.Item onClick={() => onRun(job, { fresh: true })}>Build fresh (rewrite every AI section)</Menu.Item>
               </Menu.Dropdown>
             </Menu>
-          </Group>
+          </div>
         ) : job.name === "sections" ? null : (
           <Button variant="default" leftSection={busy ? <Loader size={14} /> : <IconPlayerPlay size={15} />} disabled={busy} onClick={() => onRun(job)}>
             {busy ? "Running" : RUN_LABEL[job.name] ?? "Run now"}
@@ -210,8 +209,9 @@ function RecentRuns({ runs }: { runs: JobRun[] }) {
   const [open, setOpen] = useState<number | null>(null);
   if (!runs.length) return null;
   return (
-    <Stack gap={2}>
-      <Text size="sm" fw={500} mb={2}>Recent runs</Text>
+    <div>
+      <Text size="sm" fw={500} mb={6}>Recent runs</Text>
+      <div className="runs">
       {runs.map((r) => {
         const isOpen = open === r.id;
         return (
@@ -230,6 +230,7 @@ function RecentRuns({ runs }: { runs: JobRun[] }) {
           </div>
         );
       })}
-    </Stack>
+      </div>
+    </div>
   );
 }

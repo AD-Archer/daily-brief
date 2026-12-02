@@ -99,7 +99,7 @@ export default function SourcesView({ s, shared }: { s: SettingsApi; shared: Sha
                 )}
               </Stack>
 
-              <Accordion variant="filled" defaultValue={info && !info.ok ? "conn" : null}>
+              <Accordion variant="contained" defaultValue={info && !info.ok ? "conn" : null}>
                 <Accordion.Item value="conn">
                   <Accordion.Control icon={<IconPlugConnected size={16} />}>Connection</Accordion.Control>
                   <Accordion.Panel>

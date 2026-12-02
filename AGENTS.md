@@ -100,7 +100,7 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - `settings.py`: comment-preserving settings writes (ruamel, on the YAML text in the store; `version` is a revision
   counter for stale-write 409s), `.env` edits, section CRUD.
 - `web/`: React + Vite + TS editor built on Mantine 7 + Tabler icons (no emoji anywhere, in the UI or the paper).
-  Design tokens in `web/src/theme.ts`, rules in `web/DESIGN.md` (paper and ink: off-white desk, slate-blue accent, red only for errors
+  Design tokens in `web/src/theme.ts`, rules in `web/DESIGN.md` (paper and ink, ruled: bordered regions, 2/4/6px radii and no pills, ruled lists; off-white desk, slate-blue accent, red only for errors
   and delete, highlighter yellow only for "needs your eyes"); Literata for headings/paper text, Figtree for UI. `npm run build` → `src/kindle_update/webui/dist` (gitignored).
 - `render.py` + `templates/`: Jinja → web HTML, EPUB (ebooklib), RSS, OPDS. All output is static in `output/`;
   saved editions are JSON in the store's `editions` table. `render.section_view` decides how Card.status prints
