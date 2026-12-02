@@ -1,23 +1,24 @@
-# docker compose up -d   → the paper at http://<host>:8080/, the editor at /settings/
+# daily-brief on a server. Put this file and a .env (copy .env.example) in an empty folder, then:
+#   docker compose up -d                 the paper at http://<host>:8080/, the editor at /settings/
+#   docker compose exec paper grep ADMIN_TOKEN /paper/.env      the admin token made on first start
+#   docker compose pull && docker compose up -d                 update to the newest release
 #
-# Everything the paper keeps (data/paper.db, data/backups, output/, and .env with ADMIN_TOKEN and secrets) lives in
-# the named volume `paper`, mounted at /paper. On first start the server writes an ADMIN_TOKEN into /paper/.env:
-#   docker compose exec paper grep ADMIN_TOKEN /paper/.env
-# Values set under `environment:` below are used until the same name is saved in /paper/.env (the editor's
-# settings write there, and .env wins).
+# Everything the paper keeps (data/paper.db, data/backups, output/, and the .env the editor writes) lives in the
+# named volume `paper`, mounted at /paper. Values from the .env next to this file are passed in until the same
+# name is saved in the editor (it writes /paper/.env, which wins).
+#
+# To run your own build instead of the published image: docker build -t ghcr.io/ad-archer/daily-brief:latest .
 services:
   paper:
-    build: .
-    image: daily-brief:latest
+    image: ghcr.io/ad-archer/daily-brief:latest
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "${PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
     environment:
       TZ: ${TZ:-America/New_York}
-      LLM_BASE_URL: ${LLM_BASE_URL:-}
-      LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-}
-      # ADMIN_TOKEN: ${ADMIN_TOKEN:-}    # or let the server generate one into /paper/.env
     volumes:
       - paper:/paper
     healthcheck:

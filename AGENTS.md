@@ -97,6 +97,9 @@ This project is meant to be extended by AI. Most changes should be **config or p
   backups, alerts) sit together in one block. `AdminAuth` guards `/api` and `/mcp` (see auth.py).
 - Docker: `Dockerfile` (node build of web/, then python + uv, non-root, project root /paper as a volume) and
   `docker-compose.yml`.
+- CI/CD (`.github/workflows/`): `checks.yml` (pytest + typechecked web build) runs for PRs and branches; `release.yml`
+  publishes `ghcr.io/<owner>/daily-brief` on every main push and, when `pyproject.toml`'s version is untagged, tags
+  it and creates a GitHub release with a pinned `docker-compose.yml`. Bump the version to release.
 - `settings.py`: comment-preserving settings writes (ruamel, on the YAML text in the store; `version` is a revision
   counter for stale-write 409s), `.env` edits, section CRUD.
 - `web/`: React + Vite + TS editor built on Mantine 7 + Tabler icons (no emoji anywhere, in the UI or the paper).

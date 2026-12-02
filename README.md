@@ -38,7 +38,39 @@ uv run daily-brief build        # write and render today's edition
 uv run daily-brief serve        # paper at http://localhost:8080, editor at /settings/
 ```
 
-Or with Docker: `docker compose up -d --build`. The admin token is generated into `/paper/.env` on first start.
+## Deploy on a server
+
+Images are published to `ghcr.io/ad-archer/daily-brief` (amd64 and arm64), and each
+[release](https://github.com/AD-Archer/daily-breif/releases) attaches this compose file pinned to its version. Save it
+as `docker-compose.yml` next to a `.env` copied from [`.env.example`](.env.example), then run `docker compose up -d`.
+
+```yaml
+services:
+  paper:
+    image: ghcr.io/ad-archer/daily-brief:latest
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: ${TZ:-America/New_York}
+    volumes:
+      - paper:/paper
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  paper:
+```
+
+The admin token for the editor is generated on first start: `docker compose exec paper grep ADMIN_TOKEN /paper/.env`.
+Update with `docker compose pull && docker compose up -d`.
 
 ## Reading it
 

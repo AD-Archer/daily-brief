@@ -130,15 +130,24 @@ The paper, `/editions`, the feeds and `GET /api/health` stay public, so e-reader
 
 ## Docker
 
+Images are published to `ghcr.io/ad-archer/daily-brief` for linux/amd64 and linux/arm64. On a server, put
+[`docker-compose.yml`](../docker-compose.yml) and a `.env` (from `.env.example`) in an empty folder:
+
 ```sh
-docker compose up -d --build                         # http://<host>:8080/  (editor at /settings/)
-docker compose exec paper grep ADMIN_TOKEN /paper/.env   # the generated admin token
+docker compose up -d                                       # http://<host>:8080/  (editor at /settings/)
+docker compose exec paper grep ADMIN_TOKEN /paper/.env     # the generated admin token
+docker compose pull && docker compose up -d                # update
 ```
 
-The image builds the editor with Node, then installs the app with uv into a slim Python image and runs as a non-root
-user on port 8080. Everything the paper keeps (`data/paper.db`, `data/backups/`, `output/` and `.env`) lives in the
-named volume `paper` at `/paper`. Set `TZ` and the `LLM_*` values in `docker-compose.yml` (or a `.env` next to it);
-values saved in the editor go to `/paper/.env` and win over those. The health check calls `/api/health`.
+Each GitHub release attaches a `docker-compose.yml` pinned to that version. While the package is private, log the server in once with
+`docker login ghcr.io -u <github-user>` and a token that has `read:packages`. The image runs as a non-root user on
+port 8080 (`PORT` in `.env` changes the host port). Everything the paper keeps (`data/paper.db`, `data/backups/`,
+`output/` and the editor's `.env`) lives in the named volume `paper` at `/paper`. The `.env` next to the compose file
+is passed in, and values saved in the editor go to `/paper/.env` and win over it. The health check calls `/api/health`.
+
+**Releases**: every push to `main` publishes `:main` and `:sha-<commit>` after the tests pass. Bumping `version` in
+`pyproject.toml` makes that push also tag `vX.Y.Z`, publish `:X.Y.Z`, `:X.Y` and `:latest`, and create a GitHub
+release (pushing a `v*` tag by hand does the same). To build locally: `docker build -t ghcr.io/ad-archer/daily-brief:latest .`
 
 The UI's source is in `web/`. Build it once with `cd web && npm install && npm run build` (output goes to
 `src/daily_brief/webui/dist`). For UI development, run `daily-brief serve` and `npm run dev` (Vite on :5173 proxies
