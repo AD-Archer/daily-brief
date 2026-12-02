@@ -127,9 +127,9 @@ export default function InboxView({ base }: { base: string }) {
                 <Box key={book} component="section" aria-label={book}>
                   <Text fw={600} ff="Literata, Georgia, serif">{book}</Text>
                   {hs[0].author && <Text size="sm" c="dimmed">{hs[0].author}</Text>}
-                  <Stack gap="md" mt="sm">
+                  <div className="quotes" style={{ marginTop: 10 }}>
                     {hs.map((h) => (
-                      <Box key={h.id} pl="md" style={{ borderLeft: "2px solid var(--rule)" }}>
+                      <Box key={h.id}>
                         <p className="quote">{h.text}</p>
                         {h.note && <Text size="sm" mt={4}>{h.note}</Text>}
                         <Text size="xs" c="dimmed" mt={4}>
@@ -137,7 +137,7 @@ export default function InboxView({ base }: { base: string }) {
                         </Text>
                       </Box>
                     ))}
-                  </Stack>
+                  </div>
                 </Box>
               ))}
             </Stack>

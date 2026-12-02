@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Box, Button, Group, Loader, Stack, Text, Timeline, Title, UnstyledButton, Collapse } from "@mantine/core";
+import { Badge, Box, Button, Group, Loader, Stack, Text, Title, UnstyledButton, Collapse } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconRestore } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight, IconRestore } from "@tabler/icons-react";
 import { api, type Commit } from "../api";
 
 const label = (p: string) => (p === "config.yaml" ? "Settings" : p === "sections/pages.yaml" ? "Pages"
@@ -59,42 +59,45 @@ export default function HistoryView({ path, onClearPath, onRestored }: { path: s
         </div>
         {path && <Button variant="default" onClick={onClearPath}>Show all changes</Button>}
       </Group>
-      <div className="leaf">
-      {!commits ? <Loader /> : commits.length === 0 ? <Text c="dimmed">Nothing recorded yet. Changes appear here a few seconds after you make them.</Text> : (
-        <Timeline bulletSize={12} lineWidth={2}>
-          {commits.map((c, i) => (
-            <Timeline.Item key={c.commit} title={
-              <UnstyledButton onClick={() => toggle(c)} aria-expanded={open === c.commit} style={{ borderRadius: 6 }}>
-                <Text fw={600} c={open === c.commit ? "slate" : undefined}>{c.subject}</Text>
-              </UnstyledButton>
-            }>
-              <Group gap={6} mt={4}>
-                <Text size="xs" c="dimmed" className="tnum" mr={4}>{when(c.date)}</Text>
-                {c.files.slice(0, 5).map((f) => <Badge key={f.path} size="sm" fw={500} color={f.status === "A" ? "slate" : f.status === "D" ? "proof" : "pencil"}>{f.status === "A" ? "Added " : f.status === "D" ? "Deleted " : ""}{label(f.path)}</Badge>)}
-                {c.files.length > 5 && <Badge size="sm" fw={500} color="pencil">and {c.files.length - 5} more</Badge>}
-              </Group>
-              <Collapse in={open === c.commit}>
-                <Stack gap="xs" mt="sm">
-                  {c.body && <Text size="sm" c="dimmed" style={{ whiteSpace: "pre-wrap" }}>{c.body}</Text>}
-                  {(i > 0 || path) && (
-                    <Group gap="xs">
-                      {c.files.map((f) => (
-                        <Button key={f.path} size="xs" variant="light" leftSection={<IconRestore size={14} />} onClick={() => restore(c, f.path)}>
-                          Put {label(f.path)} back to this
-                        </Button>
-                      ))}
-                    </Group>
-                  )}
-                  <Box p="sm" className="well" style={{ maxHeight: 420, overflow: "auto" }}>
-                    {diffs[c.commit] === undefined ? <Loader size="xs" /> : <Diff text={diffs[c.commit]} />}
-                  </Box>
-                </Stack>
-              </Collapse>
-            </Timeline.Item>
-          ))}
-        </Timeline>
+      {!commits ? <Loader /> : commits.length === 0 ? (
+        <div className="leaf leaf-pad"><Text c="dimmed">Nothing recorded yet. Changes appear here a few seconds after you make them.</Text></div>
+      ) : (
+        <div className="rows" role="list">
+          {commits.map((c, i) => {
+            const isOpen = open === c.commit;
+            return (
+              <div key={c.commit} className="row" role="listitem" style={{ display: "block", padding: 0 }}>
+                <UnstyledButton className="hist-head" onClick={() => toggle(c)} aria-expanded={isOpen}>
+                  {isOpen ? <IconChevronDown size={14} className="run-chev" /> : <IconChevronRight size={14} className="run-chev" />}
+                  <Text fw={600} c={isOpen ? "slate" : undefined}>{c.subject}</Text>
+                  <Text size="xs" c="dimmed" className="tnum" style={{ whiteSpace: "nowrap" }}>{when(c.date)}</Text>
+                  <span className="hist-files">
+                    {c.files.slice(0, 5).map((f) => <Badge key={f.path} size="sm" color={f.status === "A" ? "slate" : f.status === "D" ? "proof" : "pencil"}>{f.status === "A" ? "Added " : f.status === "D" ? "Deleted " : ""}{label(f.path)}</Badge>)}
+                    {c.files.length > 5 && <Badge size="sm" color="pencil">and {c.files.length - 5} more</Badge>}
+                  </span>
+                </UnstyledButton>
+                <Collapse in={isOpen}>
+                  <Stack gap="xs" className="hist-body">
+                    {c.body && <Text size="sm" c="dimmed" style={{ whiteSpace: "pre-wrap" }}>{c.body}</Text>}
+                    {(i > 0 || path) && (
+                      <Group gap="xs">
+                        {c.files.map((f) => (
+                          <Button key={f.path} size="xs" variant="default" leftSection={<IconRestore size={14} />} onClick={() => restore(c, f.path)}>
+                            Put {label(f.path)} back to this
+                          </Button>
+                        ))}
+                      </Group>
+                    )}
+                    <Box p="sm" className="well" style={{ maxHeight: 420, overflow: "auto" }}>
+                      {diffs[c.commit] === undefined ? <Loader size="xs" /> : <Diff text={diffs[c.commit]} />}
+                    </Box>
+                  </Stack>
+                </Collapse>
+              </div>
+            );
+          })}
+        </div>
       )}
-      </div>
     </div>
   );
 }

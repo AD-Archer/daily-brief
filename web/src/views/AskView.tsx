@@ -83,21 +83,26 @@ export default function AskView({ shared, onChanged, build }: { shared: Shared; 
       </div>
 
       {messages.length === 0 && (
-        <Stack gap={8}>
-          <Text size="sm" c="dimmed">Try one of these</Text>
-          {STARTERS.map((s) => (
-            <UnstyledButton key={s} className="starter" onClick={() => send(s)}>
-              <Text size="sm">{s}</Text>
-            </UnstyledButton>
-          ))}
-        </Stack>
+        <div>
+          <Text size="sm" fw={500} mb={6}>Try one of these</Text>
+          <div className="rows">
+            {STARTERS.map((s) => (
+              <UnstyledButton key={s} className="starter" onClick={() => send(s)}>
+                <Text size="sm">{s}</Text>
+              </UnstyledButton>
+            ))}
+          </div>
+        </div>
       )}
 
       {messages.map((m, i) => m.role === "user" ? (
-        <Box key={i} className="turn turn-user" aria-label="You"><Text>{m.content}</Text></Box>
+        <Box key={i} className="turn">
+          <div className="turn-label">You</div>
+          <div className="turn-user"><Text>{m.content}</Text></div>
+        </Box>
       ) : (
         <Box key={i} className="turn">
-          <Text size="sm" fw={600} c="slate" mb={6}>Editor</Text>
+          <div className="turn-label">Editor</div>
           {m.steps && m.steps.length > 0 && <Steps steps={m.steps} />}
           <Text className="turn-reply" c={m.error ? "proof" : undefined}>{m.content}</Text>
         </Box>
@@ -105,7 +110,7 @@ export default function AskView({ shared, onChanged, build }: { shared: Shared; 
       {busy && <Group gap="xs"><Loader size="xs" /><Text size="sm" c="dimmed">Working on it</Text></Group>}
       <div ref={end} />
 
-      <Box pos="fixed" bottom={0} left={0} right={0} pb="md" pt="xl" px={{ base: "sm", sm: "lg" }} style={{ background: "linear-gradient(transparent, var(--desk) 40%)" }}>
+      <Box className="composer-bar">
         <Stack maw={760} mx="auto" gap={8}>
           <Group align="flex-end" wrap="nowrap" gap="xs" className="composer">
             <Textarea style={{ flex: 1 }} autosize minRows={1} maxRows={6} placeholder="Ask for a change, or ask about today's paper"
