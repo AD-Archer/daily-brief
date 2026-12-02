@@ -95,7 +95,10 @@ This project is meant to be extended by AI. Most changes should be **config or p
   Design tokens in `web/src/theme.ts` (proof paper, ink navy, proof red for errors, highlighter yellow only for
   "needs your eyes"); Literata for headings/paper text, Instrument Sans for UI. `npm run build` → `src/kindle_update/webui/dist` (gitignored).
 - `render.py` + `templates/`: Jinja → web HTML, EPUB (ebooklib), RSS, OPDS. All output is static in `output/`;
-  saved editions are JSON in the store's `editions` table.
+  saved editions are JSON in the store's `editions` table. `render.section_view` decides how Card.status prints
+  (marks, the folded "Unchanged since yesterday" list); `pdf.py` renders `print.html`/`print.css` with WeasyPrint
+  (`paper.pdf: letter|a5|off`); `cover.py` draws the cover in the bundled Literata (`fonts/`, OFL). Validate EPUB
+  changes with `epubcheck`.
 
 ## Common tasks
 - **New data source** → add to `mcp_servers` in the settings, then run `uv run kindle-update tools` to verify it connects.

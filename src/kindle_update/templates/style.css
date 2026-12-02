@@ -166,6 +166,34 @@ p, li { text-wrap: pretty; }
 .source { margin: 10px 0 0; font-size: .85rem; color: var(--muted); }
 .source a { color: var(--muted); }
 
+/* Changed since yesterday: a small outlined word before the title (never colour alone), and the cards
+   that haven't changed folded into a short list at the end of their section, each one tap from its text. */
+.mark {
+  display: inline-block; margin-right: .5em; padding: 0 .38em; position: relative; top: -.14em;
+  border: 1px solid var(--muted); border-radius: 2px;
+  font-size: .72rem; line-height: 1.5; font-weight: 600; letter-spacing: .02em; color: var(--ink-soft);
+  font-variant-numeric: normal; white-space: nowrap;
+}
+.card.stat .mark, .desk-main .mark { top: -.22em; }
+.card.is-same .card-title { font-weight: 520; color: var(--ink-soft); }
+.card.is-same .body, .card.is-same .items { color: var(--ink-soft); }
+
+.unchanged { margin: 0 0 4px; font-size: .92rem; }
+.columns .unchanged { break-inside: avoid; }
+.unchanged-title { margin: 0 0 2px; font-size: .85rem; font-weight: 650; color: var(--muted); }
+.unchanged-list { list-style: none; margin: 0; padding: 0; }
+.unchanged-list li { border-bottom: 1px solid var(--hair); }
+.unchanged-list li:last-child { border-bottom: 0; }
+.unchanged-list summary {
+  display: block; padding: .6em 0; cursor: pointer; list-style: none; line-height: 1.35; color: var(--ink-soft);
+  text-decoration: underline 1px var(--hair); text-underline-offset: .22em;
+}
+.unchanged-list summary::-webkit-details-marker { display: none; }
+.unchanged-list summary:hover { color: var(--ink); text-decoration-color: currentColor; }
+.unchanged-list details[open] summary { color: var(--ink); font-weight: 600; text-decoration: none; padding-bottom: .3em; }
+.unchanged-list .card { margin: 0; padding: 0 0 .8em; border-bottom: 0; font-size: 1rem; }
+.unchanged-list .card.brief { font-size: .95rem; }
+
 /* Folding a long article: the opening reads like a story, the rest is one tap away. */
 .more { margin-top: .4em; }
 .more summary {
@@ -224,6 +252,7 @@ p, li { text-wrap: pretty; }
 .archive-list .what a:hover { text-decoration: underline; }
 .archive-list .what p { margin: 2px 0 0; color: var(--ink-soft); font-size: .95rem; }
 .archive-list .get a { color: var(--muted); font-size: .9rem; display: inline-flex; min-height: 44px; align-items: center; }
+.archive-list .get a + a { margin-left: 16px; }
 @media (max-width: 640px) {
   .archive-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .archive-list .when { grid-column: 1 / -1; }

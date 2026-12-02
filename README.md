@@ -9,7 +9,7 @@ sections (data/paper.db) ──► one agent per section ──► MCP servers (
                    front-page editor writes headline + "Today at a glance"
                                    │
                                    ▼
-   output/  editions/DATE.html · editions/DATE.epub · feed.xml (RSS) · opds.xml (OPDS) · index.html
+   output/  editions/DATE.html · DATE.epub · DATE.pdf · DATE.cover.jpg · feed.xml (RSS) · opds.xml (OPDS) · index.html
                                    │
                                    └──► optional Send-to-Kindle email
 ```
@@ -172,6 +172,38 @@ On the e-reader:
   (add the SMTP sender to Amazon's *Approved Personal Document E-mail List*). Scheduled builds send it
   automatically when delivery is on.
 
+- **Kobo / Boox**: the EPUB is EPUB 3 with an EPUB 2 NCX and guide, a cover page and `dc:date`, and passes
+  `epubcheck`; copy it over USB, or use the OPDS catalog in KOReader or Boox's NeoReader.
+- **Print / reMarkable**: each edition is also a PDF (`editions/DATE.pdf`), linked from the paper, the archive and
+  both feeds.
+
+### Formats
+
+| Output | Notes |
+|--------|-------|
+| `DATE.html` | The web edition (laptop and phone). |
+| `DATE.epub` | E-readers. Photos are greyscale JPEG; the reader's own font and size win. |
+| `DATE.cover.jpg` | The day's front page as a cover (also the OPDS thumbnail). Set in Literata, bundled in `src/kindle_update/fonts/` (SIL OFL). |
+| `DATE.pdf` | Printing. `paper.pdf: letter` (default, two columns), `a5`, or `off`. Running header with the paper's name and date, page numbers, a contents list with page numbers. |
+
+`paper.language` (default `en`) sets the EPUB's and PDF's language.
+
+Cards carry a **changed since yesterday** status. A small outlined word before the title says *Updated* or *New*
+(*New* only in sections that also have cards from yesterday). Cards unchanged since yesterday fold into an
+"Unchanged since yesterday" list at the end of their section (open each one on the web), except must-see cards
+(priority 1), which stay in full marked *Unchanged*.
+
+The PDF is made with [WeasyPrint](https://weasyprint.org), which needs Pango at runtime. In a Debian-based image:
+
+```dockerfile
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 libjpeg62-turbo fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+```
+
+On a Mac, `brew install pango`; without it a local Chrome is used for the PDF instead, and with neither the PDF is
+skipped (a warning in the log) and everything else is still built.
+
 ## Making it yours
 
 | You want to…                 | Do this                                                                |
@@ -184,7 +216,7 @@ On the e-reader:
 | A weekday-only page          | `days: weekdays` on the page; `lead_on: weekends` puts a page first then |
 | A section only when relevant | `when: {trip_within_days: 7}` (see below); no tokens spent when false  |
 | Always rewrite a section     | `reuse_if_unchanged: false` (or `build --fresh` for one build)         |
-| Change the look              | `src/kindle_update/templates/` (`style.css` web, `epub.css` e-reader)  |
+| Change the look              | `src/kindle_update/templates/` (`style.css` web, `epub.css` e-reader, `print.css` PDF); the cover in `cover.py` |
 
 ### Sections that run only when they matter
 

@@ -16,7 +16,9 @@ from markupsafe import Markup
 
 from .config import root
 from .cover import make_cover
+from .images import ereader_jpeg
 from .models import Card, Edition
+from .pdf import css_string, write_pdf
 from .store import open_store
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -64,10 +66,13 @@ def _env(owner: str) -> Environment:
     env.filters["slug"] = slug
     env.filters["site"] = site
     env.filters["clock"] = clock
+    env.filters["cssstr"] = css_string
     env.globals["article"] = article
     env.globals["page_groups"] = page_groups
     env.globals["is_long"] = is_long
     env.globals["page_file"] = page_file
+    env.globals["section_view"] = section_view
+    env.globals["mark_of"] = mark_of
     env.globals["owner"] = owner
     return env
 
@@ -79,12 +84,35 @@ def is_long(c: Card) -> bool:
     return len(c.body) >= LONG_READ
 
 
+MARKS = {"new": "New", "updated": "Updated", "same": "Unchanged"}
+
+
+def section_view(cards: list[Card]) -> dict[str, Any]:
+    """How a section prints given each card's changed-since-yesterday status (markers.py).
+
+    - Cards unchanged since yesterday fold into a short "Unchanged since yesterday" list, except must-see
+      ones (priority 1), which stay in full with an "Unchanged" mark: a past-due bill still matters.
+    - "Updated" is always marked. "New" only where the section also has cards seen before; when every
+      card is new the marks would say nothing (and the first edition has no statuses at all).
+    """
+    shown = [c for c in cards if not (c.status == "same" and c.priority > 1)]
+    folded = [c for c in cards if c.status == "same" and c.priority > 1]
+    seen_before = any(c.status in ("same", "updated") for c in cards)
+    marks = {id(c): MARKS[c.status] for c in shown
+             if c.status in ("updated", "same") or (c.status == "new" and seen_before)}
+    return {"cards": shown, "folded": folded, "marks": marks}
+
+
+def mark_of(view: dict[str, Any], c: Card) -> str:
+    return view["marks"].get(id(c), "")
+
+
 def page_groups(secs: list[tuple[str, list[Card]]]) -> list[tuple[str, list[tuple[str, list[Card]]]]]:
     """Split a page's sections for the web layout: runs of short sections flow in columns ("columns"),
     a section carrying a full article gets its own row ("desk": the article beside its briefs)."""
     out: list[tuple[str, list[tuple[str, list[Card]]]]] = []
     for name, cards in secs:
-        kind = "desk" if any(is_long(c) for c in cards) else "columns"
+        kind = "desk" if any(is_long(c) for c in section_view(cards)["cards"]) else "columns"
         if kind == "columns" and out and out[-1][0] == "columns":
             out[-1][1].append((name, cards))
         else:
@@ -153,29 +181,51 @@ def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
     _, out = paths(cfg)
     (out / "editions").mkdir(parents=True, exist_ok=True)
     shutil.copy(TEMPLATES / "style.css", out / "style.css")
-    ctx = {"ed": ed, "date_long": _date_long(ed)}
-
-    html_path = out / "editions" / f"{ed.date}.html"
-    html_path.write_text(env.get_template("edition.html").render(**ctx))
+    ctx = {"ed": ed, "date_long": _date_long(ed), "lang": language(cfg)}
 
     # Single-page approximation of the EPUB (same CSS) for previewing in a browser.
     (out / "editions" / f"{ed.date}.kindle.html").write_text(env.get_template("kindle_preview.html").render(
         **ctx, epub_css=Markup((TEMPLATES / "epub.css").read_text())))
 
+    # The PDF first, so the web edition only links to it when it was made.
+    pdf_path = write_pdf(cfg, env, ed, ctx, out / "editions" / f"{ed.date}.pdf")
+    html_path = out / "editions" / f"{ed.date}.html"
+    html_path.write_text(env.get_template("edition.html").render(**ctx, has_pdf=bool(pdf_path)))
+
+    # The cover doubles as the OPDS thumbnail, so KOReader shows it in the catalog before downloading.
+    hero = ed.hero
+    hero_path = out / "editions" / hero.image if hero else None
+    cover = make_cover(ed.title, ctx["date_long"], ed.headline, hero_path,
+                       pages=[t for t, _ in ed.pages() if t], dek=ed.dek)
+    (out / "editions" / f"{ed.date}.cover.jpg").write_bytes(cover)
+
     epub_path = out / "editions" / f"{ed.date}.epub"
-    _write_epub(env, ed, ctx, epub_path)
+    _write_epub(env, ed, ctx, epub_path, cover, ctx["lang"])
+
+    result = {"html": html_path, "epub": epub_path}
+    if pdf_path:
+        result["pdf"] = pdf_path
 
     render_indexes(cfg)
-    return {"html": html_path, "epub": epub_path}
+    return result
 
 
-def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path) -> None:
+def language(cfg: dict[str, Any]) -> str:
+    return str((cfg.get("paper") or {}).get("language") or "en")
+
+
+def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path, cover: bytes,
+                lang: str = "en") -> None:
+    """EPUB 3 with an EPUB 2 NCX and guide, so Kindle (via Send to Kindle), Kobo, Boox and KOReader all find
+    the cover, the table of contents and where reading starts."""
     book = epub.EpubBook()
     book.set_identifier(f"kindle-update-{ed.date}")
     book.set_title(f"{ed.title}: {ctx['date_long']}")
-    book.set_language("en")
+    book.set_language(lang)
     book.add_author(ed.title)
-    book.add_metadata("DC", "description", f"{ed.headline}. {ed.dek}".strip())
+    book.add_metadata("DC", "publisher", ed.title)
+    book.add_metadata("DC", "date", ed.date)
+    book.add_metadata("DC", "description", f"{plain(ed.headline)}. {plain(ed.dek)}" if ed.dek else plain(ed.headline))
     css = epub.EpubItem(uid="css", file_name="style/epub.css", media_type="text/css",
                         content=(TEMPLATES / "epub.css").read_text())
     book.add_item(css)
@@ -184,19 +234,19 @@ def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path) 
     images = list(dict.fromkeys(c.image for c in ed.cards if c.image and (img_dir / c.image).exists()))
     for i, rel in enumerate(images):
         book.add_item(epub.EpubImage(uid=f"img{i}", file_name=rel, media_type="image/jpeg",
-                                     content=(img_dir / rel).read_bytes()))
-    hero = ed.hero
-    book.set_cover("cover.jpg", make_cover(ed.title, ctx["date_long"], ed.headline,
-                                           img_dir / hero.image if hero else None), create_page=False)
+                                     content=ereader_jpeg((img_dir / rel).read_bytes())))
+    # A cover page outside the reading order (linear="no"): Kobo and Boox use it in the library, and the
+    # book still opens on the front page.
+    book.set_cover("cover.jpg", cover, create_page=True)
 
-    front = epub.EpubHtml(title="Front Page", file_name="front.xhtml", lang="en")
+    front = epub.EpubHtml(title="Front Page", file_name="front.xhtml", lang=lang)
     front.content = env.get_template("epub_front.html").render(**ctx)
     front.add_item(css)
     chapters = [front]
     toc: list[Any] = [front]
     for i, (title, secs) in enumerate(ed.pages(), start=1):
         fname = page_file(title, i)
-        ch = epub.EpubHtml(title=title or "The Paper", file_name=fname, lang="en")
+        ch = epub.EpubHtml(title=title or "The Paper", file_name=fname, lang=lang)
         ch.content = env.get_template("epub_section.html").render(**ctx, title=title, secs=secs, page_no=i + 1)
         ch.add_item(css)
         chapters.append(ch)
@@ -207,7 +257,9 @@ def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path) 
     book.toc = toc
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-    book.spine = chapters  # open straight onto the front page
+    book.guide = [{"type": "cover", "href": "cover.xhtml", "title": "Cover"},
+                  {"type": "text", "href": "front.xhtml", "title": "Front Page"}]
+    book.spine = [("cover", "no"), *chapters]  # open straight onto the front page
     epub.write_epub(str(path), book)
 
 
@@ -227,6 +279,7 @@ def render_indexes(cfg: dict[str, Any]) -> None:
             gen = datetime.strptime(ed.date, "%Y-%m-%d").astimezone()
         epub_file = out / "editions" / f"{ed.date}.epub"
         html_file = out / "editions" / f"{ed.date}.html"
+        pdf_file = out / "editions" / f"{ed.date}.pdf"
         hero = ed.hero
         lead = ed.lead
         editions.append({
@@ -237,6 +290,8 @@ def render_indexes(cfg: dict[str, Any]) -> None:
             "has_epub": epub_file.exists(),
             "iso": gen.isoformat(), "rfc822": format_datetime(gen),
             "epub_size": epub_file.stat().st_size if epub_file.exists() else 0,
+            "has_pdf": pdf_file.exists(), "pdf_size": pdf_file.stat().st_size if pdf_file.exists() else 0,
+            "has_cover": (out / "editions" / f"{ed.date}.cover.jpg").exists(),
             "html": _body_only(html_file.read_text()) if html_file.exists() else "",
         })
     title = paper.get("title", "The Daily Brief")

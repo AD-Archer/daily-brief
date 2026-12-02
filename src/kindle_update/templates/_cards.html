@@ -9,12 +9,17 @@
   {%- if cap %}<p class="caption">{{ cap | plain }}</p>{% endif %}</div>
 {%- endmacro %}
 
-{% macro card(c, h=4, hide_image=False, ereader=False) -%}
+{#- `mark` is the changed-since-yesterday label ("New", "Updated", "Unchanged"; see render.section_view).
+    `title=False` prints only the card's content (an unchanged card opened from its folded list). #}
+{% macro card(c, h=4, hide_image=False, ereader=False, mark="", title=True) -%}
 {%- set has_photo = c.image and not hide_image -%}
-<div class="card {{ c.kind }} p{{ c.priority }}{% if has_photo %} has-photo{% endif %}">
+<div class="card {{ c.kind }} p{{ c.priority }}{% if has_photo %} has-photo{% endif %}{% if is_long(c) %} long{% endif %}{% if c.status %} is-{{ c.status }}{% endif %}">
+  {%- if title %}
   <h{{ h }} class="card-title">
+    {%- if mark %}<span class="mark">{{ mark }}</span> {% endif -%}
     {%- if c.link and not ereader %}<a href="{{ c.link }}">{{ c.title | plain }}</a>{% else %}{{ c.title | plain }}{% endif -%}
   </h{{ h }}>
+  {%- endif %}
   {%- if has_photo %}{{ photo(c) }}{% endif %}
   {%- if c.body %}
     {%- set a = article(c.body) if not ereader else none %}
@@ -34,6 +39,36 @@
   {%- if c.link and c.link not in c.body %}
   <p class="source"><a href="{{ c.link }}">{{ c.link | site }}</a></p>
   {%- endif %}
+</div>
+{%- endmacro %}
+
+{#- Cards unchanged since yesterday, folded to their titles. On the web each opens to the full card;
+    an e-reader or a printed page lists the titles only. #}
+{% macro folded(cards, ereader=False) -%}
+{% if cards %}
+<div class="unchanged">
+  <p class="unchanged-title">Unchanged since yesterday</p>
+  <ul class="unchanged-list">
+  {%- for c in cards %}
+    {%- if ereader %}
+    <li>{{ c.title | plain }}</li>
+    {%- else %}
+    <li><details><summary>{{ c.title | plain }}</summary>{{ card(c, title=False, hide_image=True) }}</details></li>
+    {%- endif %}
+  {%- endfor %}
+  </ul>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{#- One section on an e-reader or printed page: its cards in order, then the unchanged ones folded. #}
+{% macro section_flow(name, cards, page_title, h, hero_image, ereader=True) -%}
+{%- set v = section_view(cards) %}
+{%- set solo = name == page_title %}
+<div class="section" id="{{ name | slug }}">
+{% if not solo %}<h{{ h }} class="section-head">{{ name }}</h{{ h }}>{% endif %}
+{% for c in v.cards %}{{ card(c, h=h if solo else h + 1, hide_image=(hero_image and c.image == hero_image), ereader=ereader, mark=mark_of(v, c)) }}{% endfor %}
+{{ folded(v.folded, ereader=ereader) }}
 </div>
 {%- endmacro %}
 

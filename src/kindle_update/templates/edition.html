@@ -27,6 +27,9 @@
     </ul>
     <ul class="bar-tools">
       <li><a href="{{ ed.date }}.epub" download>EPUB</a></li>
+      {%- if has_pdf %}
+      <li><a href="{{ ed.date }}.pdf">PDF</a></li>
+      {%- endif %}
       <li><a href="../index.html">Archive</a></li>
     </ul>
   </div>
@@ -47,22 +50,25 @@
       {% for name, cards in group %}
       {#- A section named like its page ("Sports" on Sports) needs no second heading. #}
       {% set solo = name == title %}
+      {% set v = section_view(cards) %}
       <section class="section" id="{{ name | slug }}">
         {% if not solo %}<h3 class="section-head">{{ name }}</h3>{% endif %}
-        {% for c in cards %}{{ ui.card(c, h=3 if solo else 4, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+        {% for c in v.cards %}{{ ui.card(c, h=3 if solo else 4, hide_image=(hero_image and c.image == hero_image), mark=mark_of(v, c)) }}{% endfor %}
+        {{ ui.folded(v.folded) }}
       </section>
       {% endfor %}
     </div>
     {% else %}
-    {% set name = group[0][0] %}{% set cards = group[0][1] %}
+    {% set name = group[0][0] %}{% set v = section_view(group[0][1]) %}
     <section class="section desk" id="{{ name | slug }}">
       <h3 class="section-head">{{ name }}</h3>
       <div class="desk-grid">
         <div class="desk-main">
-          {% for c in cards if is_long(c) %}{{ ui.card(c, h=4, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+          {% for c in v.cards if is_long(c) %}{{ ui.card(c, h=4, hide_image=(hero_image and c.image == hero_image), mark=mark_of(v, c)) }}{% endfor %}
         </div>
         <div class="desk-side">
-          {% for c in cards if not is_long(c) %}{{ ui.card(c, h=4, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+          {% for c in v.cards if not is_long(c) %}{{ ui.card(c, h=4, hide_image=(hero_image and c.image == hero_image), mark=mark_of(v, c)) }}{% endfor %}
+          {{ ui.folded(v.folded) }}
         </div>
       </div>
     </section>
@@ -75,6 +81,7 @@
   <footer class="colophon">
     <p>{% if ed.generated_at | clock %}Printed at {{ ed.generated_at | clock }} {% endif %}
       Also as an <a href="{{ ed.date }}.epub" download>EPUB for your e-reader</a>,
+      {%- if has_pdf %} a <a href="{{ ed.date }}.pdf">PDF to print</a>,{% endif %}
       in <a href="../feed.xml">RSS</a> and on <a href="../opds.xml">OPDS</a>.</p>
   </footer>
 </main>

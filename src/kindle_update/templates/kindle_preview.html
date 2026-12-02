@@ -28,11 +28,7 @@ body { margin: 0 auto; max-width: 32em; padding: 1.2em 1.4em 3em; color: #000; b
   <p class="chapter-mark">New chapter</p>
   <h2 class="page-title">{{ title or "The Paper" }}</h2>
   {% for name, cards in secs %}
-  <div class="section" id="{{ name | slug }}">
-    {% set solo = name == title %}
-    {% if not solo %}<h3 class="section-head">{{ name }}</h3>{% endif %}
-    {% for c in cards %}{{ ui.card(c, h=3 if solo else 4, hide_image=(hero_image and c.image == hero_image), ereader=True) }}{% endfor %}
-  </div>
+  {{ ui.section_flow(name, cards, title, 3, hero_image) }}
   {% endfor %}
 </div>
 {% endfor %}
