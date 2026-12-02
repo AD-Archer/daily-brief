@@ -252,6 +252,70 @@ html:root[data-mantine-color-scheme="light"] { --mantine-color-moss-light-color:
 .diff .hunk { color: var(--pencil); }
 .diff .meta { color: var(--pencil); opacity: 0.75; }
 
+/* ---------- Operations ---------- */
+/* The places under Operations: the same pills as the top nav, wrapping on phones. */
+.subnav { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-top: 12px; margin-left: -12px; }
+.subnav a {
+  padding: 6px 12px; border-radius: 999px; color: var(--pencil); text-decoration: none; font-weight: 500;
+  font-size: 0.875rem; white-space: nowrap; transition: background-color 160ms var(--ease), color 160ms var(--ease);
+}
+.subnav a:hover { color: var(--ink); background: var(--leaf); }
+.subnav a[aria-current="page"] { color: var(--moss-ink); background: var(--moss-soft); }
+@media (max-width: 48em) { .subnav { margin-left: -8px; } .subnav a { padding: 6px 8px; } }
+
+/* A job run: one line (status, when, how, how long) that opens to its log. */
+.run-row {
+  display: grid; grid-template-columns: 14px 112px minmax(0, 1fr) minmax(0, 1fr) 64px; gap: 10px; align-items: center;
+  width: 100%; padding: 7px 10px; border-radius: 10px; transition: background-color 120ms var(--ease);
+}
+.run-row:hover { background: var(--well); }
+.run-chev { color: var(--pencil); }
+.run-dur { text-align: right; }
+.run-error { padding: 0 10px 6px 34px; overflow-wrap: anywhere; }
+.run-log {
+  margin: 4px 0 8px; padding: 10px 12px; max-height: 280px; overflow: auto;
+  font: 12px/1.55 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word;
+}
+@media (max-width: 48em) {
+  .run-row { grid-template-columns: 14px auto minmax(0, 1fr) auto; }
+  .run-trigger { display: none; }
+}
+
+/* Rows in a list on the leaf (snapshots, tokens, clippings, section health). */
+.rows { display: grid; gap: 4px; }
+.row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center;
+  padding: 10px 12px; border-radius: 12px; background: var(--well);
+}
+.row-meta { color: var(--pencil); font-size: 0.82rem; }
+.mono-wrap { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8rem; overflow-wrap: anywhere; }
+
+/* Section health: one row per section, restacked on narrow screens. */
+.hrow {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) 130px 64px 72px minmax(0, 1fr); gap: 4px 14px;
+  align-items: baseline; padding: 10px 12px; border-radius: 12px;
+}
+.hrow + .hrow { border-top: 1px solid var(--rule); border-radius: 0; }
+.hrow-head { color: var(--pencil); font-size: 0.8rem; font-weight: 500; padding-top: 0; }
+.hrow-detail { grid-column: 1 / -1; }
+@media (max-width: 56em) {
+  .hrow { grid-template-columns: max-content max-content minmax(0, 1fr); align-items: center; gap: 4px 16px; }
+  .hrow-head { display: none; }
+  .hrow > .hrow-wide { grid-column: 1 / -1; }
+}
+
+/* A highlight from the e-reader is reading, so it is set in the reading face. */
+.quote { font-family: Literata, Georgia, serif; font-size: 0.98rem; line-height: 1.6; margin: 0; }
+
+/* A new secret shown once: needs the reader's eyes until it is copied. */
+.reveal { background: var(--hl-soft); border-radius: 14px; padding: 16px 18px; }
+.reveal .mantine-Input-input { background-color: var(--leaf); }
+
+/* ---------- phone control page ---------- */
+.control { max-width: 460px; margin: 0 auto; padding: 20px 16px 40px; min-height: 100vh; }
+.control-run { height: 64px; font-size: 1.05rem; }
+.control-job + .control-job { border-top: 1px solid var(--rule); padding-top: 16px; }
+
 /* ---------- small pieces ---------- */
 .team-opt { padding: 6px 10px; border-radius: 10px; transition: background-color 120ms var(--ease); }
 .team-opt:not(:disabled):hover { background: var(--well); }
