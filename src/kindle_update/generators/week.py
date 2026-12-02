@@ -94,7 +94,9 @@ async def _github(ctx: GeneratorContext, opts: dict[str, Any], a: date, b: date,
         try:
             # One at a time: GitHub's search API rate-limits parallel queries.
             now = await count(tool, tmpl.format(u=login, r=rng(a, b)))
+            await asyncio.sleep(1)
             before = await count(tool, tmpl.format(u=login, r=rng(pa, pb)))
+            await asyncio.sleep(1)
         except Exception as e:  # noqa: BLE001
             ctx.log(f"    week: GitHub {label}: {e}")
             continue
