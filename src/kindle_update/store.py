@@ -6,6 +6,10 @@ What lives here:
   editions    every built edition (Edition.to_dict() JSON)
   state       small JSON blobs: generator day-over-day state, scheduler bookkeeping
   changesets  version history: batches of changes, each with per-path before/after snapshots
+  section_runs  one row per section per build: status, timing, model, tool errors, tokens, and for agent
+              sections the tool calls + result hashes and cards (so an unchanged section can be reused)
+  clippings   read-later articles sent from the phone, pending until an edition prints them
+  highlights  e-reader highlights (KOReader's Readwise exporter posts them here)
 
 History works on "virtual paths" that mirror the old file layout ("config.yaml", "sections/45-sports.md",
 "sections/pages.yaml", "sections/itinerary.yaml"), each with a readable text serialization, so diffs read like files.
@@ -76,6 +80,59 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (changeset_seq, path)
     );
     CREATE INDEX changes_by_path ON changes(path, changeset_seq);
+    """,
+    # Section runs (health + reuse), read-later clippings and e-reader highlights. Written with IF NOT EXISTS so
+    # it is safe whatever slot it lands in when merged with other migrations.
+    """
+    CREATE TABLE IF NOT EXISTS section_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        build_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT '',
+        cards INTEGER NOT NULL DEFAULT 0,
+        duration REAL NOT NULL DEFAULT 0,
+        model TEXT NOT NULL DEFAULT '',
+        tool_errors TEXT NOT NULL DEFAULT '[]',
+        prompt_tokens INTEGER,
+        completion_tokens INTEGER,
+        config_hash TEXT NOT NULL DEFAULT '',
+        calls TEXT,
+        output TEXT,
+        started_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS section_runs_by_slug ON section_runs(slug, id);
+    CREATE INDEX IF NOT EXISTS section_runs_by_date ON section_runs(date);
+    CREATE TABLE IF NOT EXISTS clippings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        url TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '',
+        site TEXT NOT NULL DEFAULT '',
+        text TEXT NOT NULL DEFAULT '',
+        image TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        added_at TEXT NOT NULL,
+        delivered_on TEXT
+    );
+    CREATE INDEX IF NOT EXISTS clippings_by_status ON clippings(status, id);
+    CREATE TABLE IF NOT EXISTS highlights (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        book_title TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL DEFAULT '',
+        text TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',
+        highlighted_at TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE (book_title, text, location)
+    );
     """,
 ]
 
@@ -291,6 +348,114 @@ class Store:
     def state_keys(self) -> list[str]:
         with self._tx() as db:
             return [r[0] for r in db.execute("SELECT key FROM state ORDER BY key")]
+
+    # --- section runs: per build and section, for health and reuse -------------------------------------------
+
+    RUN_FIELDS = ("build_id", "date", "slug", "title", "kind", "status", "reason", "source", "cards", "duration",
+                  "model", "tool_errors", "prompt_tokens", "completion_tokens", "config_hash", "calls", "output",
+                  "started_at")
+
+    def add_section_run(self, run: dict[str, Any]) -> int:
+        row = dict(run)
+        for k in ("tool_errors", "calls", "output"):
+            if k in row and row[k] is not None and not isinstance(row[k], str):
+                row[k] = _json(row[k])
+        row.setdefault("tool_errors", "[]")
+        row.setdefault("started_at", now_iso())
+        cols = [k for k in self.RUN_FIELDS if k in row]
+        with self._tx(write=True) as db:
+            cur = db.execute(f"INSERT INTO section_runs ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                             [row[k] for k in cols])
+            return int(cur.lastrowid or 0)
+
+    @staticmethod
+    def _run_row(r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        for k in ("tool_errors", "calls", "output"):
+            if d.get(k):
+                d[k] = json.loads(d[k])
+        return d
+
+    def last_section_run(self, slug: str, statuses: tuple[str, ...] = ("ok", "empty", "reused"),
+                         with_calls: bool = True) -> dict[str, Any] | None:
+        """The newest run of a section with one of `statuses` (and recorded tool calls), or None."""
+        q = f"SELECT * FROM section_runs WHERE slug = ? AND status IN ({', '.join('?' * len(statuses))})"
+        if with_calls:
+            q += " AND calls IS NOT NULL"
+        with self._tx() as db:
+            r = db.execute(q + " ORDER BY id DESC LIMIT 1", (slug, *statuses)).fetchone()
+        return self._run_row(r) if r else None
+
+    def section_runs(self, since_date: str | None = None, slug: str | None = None) -> list[dict[str, Any]]:
+        """Runs (without the bulky calls/output), oldest first."""
+        cols = ", ".join(k for k in ("id",) + self.RUN_FIELDS if k not in ("calls", "output"))
+        q, args = f"SELECT {cols} FROM section_runs WHERE 1=1", []
+        if since_date:
+            q += " AND date >= ?"
+            args.append(since_date)
+        if slug:
+            q += " AND slug = ?"
+            args.append(slug)
+        with self._tx() as db:
+            return [self._run_row(r) for r in db.execute(q + " ORDER BY id", args)]
+
+    # --- read-later clippings ------------------------------------------------------------------------------
+
+    def add_clipping(self, url: str, note: str = "", title: str = "", site: str = "", text: str = "",
+                     image: str = "", error: str = "") -> int:
+        with self._tx(write=True) as db:
+            cur = db.execute(
+                "INSERT INTO clippings (url, note, title, site, text, image, error, status, added_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)", (url, note, title, site, text, image, error, now_iso()))
+            return int(cur.lastrowid or 0)
+
+    def list_clippings(self, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        q, args = "SELECT * FROM clippings", []
+        if status:
+            q += " WHERE status = ?"
+            args.append(status)
+        with self._tx() as db:
+            return [dict(r) for r in db.execute(q + " ORDER BY id DESC LIMIT ?", (*args, limit))]
+
+    def clippings_for_edition(self, date: str, limit: int) -> list[dict[str, Any]]:
+        """What an edition on `date` prints: clippings already delivered that day (so rebuilds keep them), then the
+        oldest pending ones."""
+        with self._tx() as db:
+            rows = db.execute(
+                "SELECT * FROM clippings WHERE (status = 'delivered' AND delivered_on = ?) OR status = 'pending' "
+                "ORDER BY status = 'pending', id LIMIT ?", (date, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def mark_clippings_delivered(self, ids: list[int], date: str) -> None:
+        with self._tx(write=True) as db:
+            db.executemany("UPDATE clippings SET status = 'delivered', delivered_on = ? WHERE id = ?",
+                           [(date, i) for i in ids])
+
+    # --- e-reader highlights ---------------------------------------------------------------------------------
+
+    def add_highlight(self, h: dict[str, Any]) -> tuple[int, bool]:
+        """Store one highlight; returns (id, created). The same book + text + location is stored once."""
+        vals = {k: str(h.get(k) or "") for k in ("book_title", "author", "text", "note", "location",
+                                                  "highlighted_at", "source")}
+        with self._tx(write=True) as db:
+            cur = db.execute(
+                "INSERT OR IGNORE INTO highlights (book_title, author, text, note, location, highlighted_at, source, "
+                "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (*vals.values(), now_iso()))
+            if cur.rowcount:
+                return int(cur.lastrowid or 0), True
+            r = db.execute("SELECT id FROM highlights WHERE book_title = ? AND text = ? AND location = ?",
+                           (vals["book_title"], vals["text"], vals["location"])).fetchone()
+            if vals["note"]:  # a note added later in the reader updates the stored highlight
+                db.execute("UPDATE highlights SET note = ? WHERE id = ?", (vals["note"], r[0]))
+            return int(r[0]), False
+
+    def list_highlights(self, book: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+        q, args = "SELECT * FROM highlights", []
+        if book:
+            q += " WHERE book_title LIKE ?"
+            args.append(f"%{book}%")
+        with self._tx() as db:
+            return [dict(r) for r in db.execute(q + " ORDER BY highlighted_at DESC, id DESC LIMIT ?", (*args, limit))]
 
     # --- versioned content as readable text, by virtual path ------------------------------------------------
 
