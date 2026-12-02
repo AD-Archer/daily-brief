@@ -1,0 +1,166 @@
+"""Edition → web HTML, EPUB, RSS, OPDS. Everything lands as static files in output/."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from datetime import datetime
+from email.utils import format_datetime
+from pathlib import Path
+from typing import Any
+
+import markdown as md
+from ebooklib import epub
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
+
+from .config import root
+from .cover import make_cover
+from .models import Edition
+
+TEMPLATES = Path(__file__).parent / "templates"
+
+
+def _env(owner: str) -> Environment:
+    env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html", "xml"]))
+    env.filters["md"] = lambda s: Markup(md.markdown(s or "", extensions=["tables"], output_format="xhtml"))
+    env.filters["mdinline"] = lambda s: Markup(re.sub(r"^<p>|</p>$", "", md.markdown(s or "", output_format="xhtml").strip()))
+    env.filters["slug"] = slug
+    env.globals["page_file"] = page_file
+    env.globals["owner"] = owner
+    return env
+
+
+def page_file(title: str, index: int) -> str:
+    return f"p{index}-{slug(title or 'paper')}.xhtml"
+
+
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "section"
+
+
+def _date_long(ed: Edition) -> str:
+    return datetime.strptime(ed.date, "%Y-%m-%d").strftime("%A, %B %-d, %Y")
+
+
+def paths(cfg: dict[str, Any]) -> tuple[Path, Path]:
+    r = root(cfg)
+    return r / "data" / "editions", r / "output"
+
+
+def save_edition(cfg: dict[str, Any], ed: Edition) -> Path:
+    data_dir, _ = paths(cfg)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    p = data_dir / f"{ed.date}.json"
+    p.write_text(json.dumps(ed.to_dict(), indent=2, ensure_ascii=False))
+    return p
+
+
+def load_edition(cfg: dict[str, Any], date: str | None = None) -> Edition:
+    data_dir, _ = paths(cfg)
+    files = sorted(data_dir.glob("*.json"))
+    if not files:
+        raise SystemExit("No editions built yet.")
+    p = data_dir / f"{date}.json" if date else files[-1]
+    return Edition.from_dict(json.loads(p.read_text()))
+
+
+def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
+    paper = cfg.get("paper") or {}
+    env = _env(paper.get("owner", ""))
+    _, out = paths(cfg)
+    (out / "editions").mkdir(parents=True, exist_ok=True)
+    shutil.copy(TEMPLATES / "style.css", out / "style.css")
+    ctx = {"ed": ed, "date_long": _date_long(ed)}
+
+    html_path = out / "editions" / f"{ed.date}.html"
+    html_path.write_text(env.get_template("edition.html").render(**ctx, prefix="../"))
+
+    # Single-page approximation of the EPUB (same CSS) for previewing in a browser.
+    (out / "editions" / f"{ed.date}.kindle.html").write_text(env.get_template("kindle_preview.html").render(
+        **ctx, epub_css=Markup((TEMPLATES / "epub.css").read_text())))
+
+    epub_path = out / "editions" / f"{ed.date}.epub"
+    _write_epub(env, ed, ctx, epub_path)
+
+    render_indexes(cfg)
+    return {"html": html_path, "epub": epub_path}
+
+
+def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path) -> None:
+    book = epub.EpubBook()
+    book.set_identifier(f"kindle-update-{ed.date}")
+    book.set_title(f"{ed.title}: {ctx['date_long']}")
+    book.set_language("en")
+    book.add_author(ed.title)
+    book.add_metadata("DC", "description", f"{ed.headline}. {ed.dek}".strip())
+    css = epub.EpubItem(uid="css", file_name="style/epub.css", media_type="text/css",
+                        content=(TEMPLATES / "epub.css").read_text())
+    book.add_item(css)
+
+    img_dir = path.parent  # card.image paths are relative to output/editions/
+    images = list(dict.fromkeys(c.image for c in ed.cards if c.image and (img_dir / c.image).exists()))
+    for i, rel in enumerate(images):
+        book.add_item(epub.EpubImage(uid=f"img{i}", file_name=rel, media_type="image/jpeg",
+                                     content=(img_dir / rel).read_bytes()))
+    hero = ed.hero
+    book.set_cover("cover.jpg", make_cover(ed.title, ctx["date_long"], ed.headline,
+                                           img_dir / hero.image if hero else None), create_page=False)
+
+    front = epub.EpubHtml(title="Front Page", file_name="front.xhtml", lang="en")
+    front.content = env.get_template("epub_front.html").render(**ctx)
+    front.add_item(css)
+    chapters = [front]
+    toc: list[Any] = [front]
+    for i, (title, secs) in enumerate(ed.pages(), start=1):
+        fname = page_file(title, i)
+        ch = epub.EpubHtml(title=title or "The Paper", file_name=fname, lang="en")
+        ch.content = env.get_template("epub_section.html").render(**ctx, title=title, secs=secs, page_no=i + 1)
+        ch.add_item(css)
+        chapters.append(ch)
+        links = [epub.Link(f"{fname}#{slug(name)}", name, f"s{i}-{slug(name)}") for name, _ in secs]
+        toc.append((epub.Section(title or "The Paper", href=fname), links) if len(secs) > 1 or title else ch)
+    for ch in chapters:
+        book.add_item(ch)
+    book.toc = toc
+    book.add_item(epub.EpubNcx())
+    book.add_item(epub.EpubNav())
+    book.spine = chapters  # open straight onto the front page
+    epub.write_epub(str(path), book)
+
+
+def render_indexes(cfg: dict[str, Any]) -> None:
+    """Rebuild index.html, feed.xml and opds.xml from saved editions."""
+    paper = cfg.get("paper") or {}
+    env = _env(paper.get("owner", ""))
+    data_dir, out = paths(cfg)
+    base = (paper.get("base_url") or "").rstrip("/")
+    keep = int(paper.get("keep_editions", 30))
+    editions = []
+    for p in sorted(data_dir.glob("*.json"), reverse=True)[:keep]:
+        ed = Edition.from_dict(json.loads(p.read_text()))
+        try:
+            gen = datetime.fromisoformat(ed.generated_at)
+        except ValueError:
+            gen = datetime.strptime(ed.date, "%Y-%m-%d").astimezone()
+        epub_file = out / "editions" / f"{ed.date}.epub"
+        html_file = out / "editions" / f"{ed.date}.html"
+        editions.append({
+            "date": ed.date, "headline": ed.headline, "dek": ed.dek,
+            "iso": gen.isoformat(), "rfc822": format_datetime(gen),
+            "epub_size": epub_file.stat().st_size if epub_file.exists() else 0,
+            "html": _body_only(html_file.read_text()) if html_file.exists() else "",
+        })
+    title = paper.get("title", "The Daily Brief")
+    common = {"title": title, "base": base, "editions": editions,
+              "updated": editions[0]["iso"] if editions else datetime.now().astimezone().isoformat()}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "index.html").write_text(env.get_template("index.html").render(**common))
+    (out / "feed.xml").write_text(env.get_template("feed.xml").render(**common))
+    (out / "opds.xml").write_text(env.get_template("opds.xml").render(**common))
+
+
+def _body_only(html: str) -> str:
+    m = re.search(r"<main[^>]*>(.*)</main>", html, re.S)
+    return m.group(1) if m else html

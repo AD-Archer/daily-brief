@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+  <title>{{ title }}</title>
+  <link>{{ base }}/</link>
+  <description>{{ title }}: a daily brief for {{ owner }}</description>
+  <atom:link href="{{ base }}/feed.xml" rel="self" type="application/rss+xml"/>
+  {% for e in editions %}
+  <item>
+    <title>{{ e.date }}: {{ e.headline }}</title>
+    <link>{{ base }}/editions/{{ e.date }}.html</link>
+    <guid isPermaLink="false">kindle-update-{{ e.date }}</guid>
+    <pubDate>{{ e.rfc822 }}</pubDate>
+    <description>{{ e.dek }}</description>
+    <content:encoded>{{ e.html }}</content:encoded>
+    <enclosure url="{{ base }}/editions/{{ e.date }}.epub" length="{{ e.epub_size }}" type="application/epub+zip"/>
+  </item>
+  {% endfor %}
+</channel>
+</rss>

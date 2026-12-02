@@ -1,0 +1,39 @@
+{% import "_cards.html" as ui with context -%}
+{% set hero_image = ed.hero.image if ed.hero else "" -%}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ ed.title }} · {{ ed.date }} (e-reader preview)</title>
+<style>
+html { background: #fff; }
+body { margin: 0 auto; max-width: 38em; padding: 1.2em 1.4em 3em; color: #000; background: #fff; font-size: 17px; }
+.chapter { border-top: 1px dashed #aaa; margin-top: 2em; padding-top: 1.2em; }
+.chapter-mark { font: 11px/1 sans-serif; color: #999; text-transform: uppercase; letter-spacing: .1em; margin-bottom: .8em; }
+{{ epub_css }}
+</style>
+</head>
+<body>
+<div class="chapter-mark">Front page</div>
+{{ ui.masthead(ed, date_long) }}
+{% if ed.lead %}{{ ui.card(ed.lead) }}{% endif %}
+<div class="contents">
+  <p class="contents-head">In this edition</p>
+  {{ ui.contents(ed) }}
+</div>
+{{ ui.notes(ed) }}
+{% for title, secs in ed.pages() %}
+<div class="chapter">
+  <div class="chapter-mark">Chapter · {{ title or "The Paper" }}</div>
+  {% if title %}<div class="page-banner"><span>{{ title }}</span><span class="page-no">Page {{ loop.index + 1 }}</span></div>{% endif %}
+  {% for name, cards in secs %}
+  <div class="section" id="{{ name | slug }}">
+    <h2 class="section-head">{{ name }}</h2>
+    {% for c in cards %}{{ ui.card(c, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+</body>
+</html>

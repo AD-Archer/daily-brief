@@ -1,0 +1,50 @@
+{% macro photo(c) -%}
+<div class="photo"><img src="{{ c.image }}" alt="{{ c.image_caption or c.title }}"/>
+  {%- if c.image_caption %}<p class="caption">{{ c.image_caption }}</p>{% endif %}</div>
+{%- endmacro %}
+
+{% macro card(c, hide_image=False) -%}
+<div class="card {{ c.kind }} p{{ c.priority }}">
+  {%- if c.kind == "stat" %}
+  <p class="stat-title">{{ c.title }}</p>
+  {%- elif c.link %}
+  <h3><a href="{{ c.link }}">{{ c.title }}</a></h3>
+  {%- else %}
+  <h3>{{ c.title }}</h3>
+  {%- endif %}
+  {%- if c.image and not hide_image %}{{ photo(c) }}{% endif %}
+  {%- if c.body %}{{ c.body | md }}{% endif %}
+  {%- if c.items %}
+  <ul>{% for i in c.items %}<li>{{ i | mdinline }}</li>{% endfor %}</ul>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
+{% macro masthead(ed, date_long) -%}
+<header class="masthead">
+  <div class="rule-top"></div>
+  <h1 class="nameplate">{{ ed.title }}</h1>
+  <div class="dateline"><span>{{ date_long }}</span><span>Edition for {{ owner }}</span></div>
+  <div class="rule-bottom"></div>
+</header>
+<h2 class="headline">{{ ed.headline }}</h2>
+{% if ed.dek %}<p class="dek">{{ ed.dek }}</p>{% endif %}
+{% if ed.hero %}<div class="hero">{{ photo(ed.hero) }}</div>{% endif %}
+{%- endmacro %}
+
+{% macro notes(ed) -%}
+{% if ed.notes %}
+<div class="notes"><strong>Press notes:</strong>
+  <ul>{% for n in ed.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro contents(ed, linked=False) -%}
+<ul class="toc">
+{% for title, secs in ed.pages() %}
+  <li>{% if linked %}<a href="{{ page_file(title, loop.index) }}">{{ title or "The Paper" }}</a>{% else %}{{ title or "The Paper" }}{% endif %}
+    <span class="muted">· {% for name, cards in secs %}{{ name }}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>
+{% endfor %}
+</ul>
+{%- endmacro %}

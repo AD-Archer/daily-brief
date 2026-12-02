@@ -1,0 +1,76 @@
+/* Base surfaces: cool proof paper in light, ink-dark in dark. */
+:root {
+  --paper: #f6f7f9;
+  --sheet: #ffffff;
+  --rule: #dce0e7;
+  --graphite: #5a6173;
+  --ink: #1b2140;
+  --hl: #f3dc5c;
+  --hl-soft: #fdf5cc;
+}
+[data-mantine-color-scheme="dark"] {
+  --paper: #12152a;
+  --sheet: #191d35;
+  --rule: #2b3050;
+  --graphite: #a0a6bb;
+  --ink: #e8eaf3;
+  --hl: #e8cf4a;
+  --hl-soft: #3a3519;
+}
+body { background: var(--paper); color: var(--ink); }
+:root { --mantine-color-body: var(--paper); }
+
+/* Wordmark: the paper's own name, set in the e-reading face. */
+.wordmark { font-family: Literata, Georgia, serif; font-weight: 700; font-size: 1.25rem; letter-spacing: -0.01em; line-height: 1; }
+
+/* Top navigation: plain words, an ink rule under the current place. */
+.topnav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.topnav a {
+  padding: 8px 10px 9px; color: var(--graphite); text-decoration: none; font-weight: 500; font-size: 0.92rem;
+  border-bottom: 2px solid transparent; white-space: nowrap;
+}
+.topnav a:hover { color: var(--ink); }
+.topnav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
+.topnav a:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 2px; }
+
+/* The folio: the paper's pages and sections in reading order. */
+.folio-page { font-family: Literata, Georgia, serif; font-weight: 600; font-size: 0.95rem; }
+.folio-item { border-radius: 4px; }
+.folio-item[data-active] { box-shadow: inset 3px 0 0 var(--ink); }
+.folio-item[data-off] .mantine-NavLink-label { text-decoration: line-through; color: var(--graphite); }
+
+/* Highlighter: the only accent. Marks what needs the reader's eyes. */
+.highlight { background: linear-gradient(transparent 0 8%, var(--hl-soft) 8% 92%, transparent 92%); }
+.needs-review { background: var(--hl-soft) !important; }
+
+/* The proof: an e-reader showing the real page. The one bold object in the app. */
+.proof-wrap { display: flex; justify-content: center; align-items: flex-start; padding: 8px 0 24px; }
+.proof {
+  --bezel: #2a2c30;
+  background: var(--bezel); border-radius: 22px; padding: 22px 18px 46px; position: relative;
+  box-shadow: 0 1px 0 #44474d inset, 0 18px 40px -18px rgba(20, 24, 45, 0.55);
+}
+.proof::after {
+  content: ""; position: absolute; left: 50%; bottom: 16px; width: 34px; height: 6px; margin-left: -17px;
+  border-radius: 3px; background: #3a3d43;
+}
+.proof iframe { display: block; border: 0; background: #f2f1ec; filter: grayscale(1) contrast(1.05); border-radius: 2px; }
+.proof.web iframe { filter: none; background: #fff; }
+
+/* Ask transcript. */
+.turn { max-width: 74ch; }
+.turn-user { border-left: 2px solid var(--rule); padding-left: 14px; color: var(--graphite); }
+.turn-reply { font-family: Literata, Georgia, serif; font-size: 1.02rem; line-height: 1.6; white-space: pre-wrap; }
+
+/* Diffs in history. */
+.diff { margin: 0; font: 12px/1.55 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+.diff .add { background: rgba(70, 150, 90, 0.14); display: block; }
+.diff .del { background: rgba(184, 50, 42, 0.12); display: block; }
+.diff .hunk { color: var(--graphite); }
+.diff .meta { color: var(--graphite); opacity: 0.7; }
+
+.measure { max-width: 74ch; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

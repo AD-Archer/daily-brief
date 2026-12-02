@@ -1,0 +1,14 @@
+{% import "_cards.html" as ui with context -%}
+{% set hero_image = ed.hero.image if ed.hero else "" -%}
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>{{ title or "The Paper" }}</title><link rel="stylesheet" href="style/epub.css" type="text/css"/></head>
+<body>
+{% if title %}<div class="page-banner"><span>{{ title }}</span> <span class="page-no">Page {{ page_no }}</span></div>{% endif %}
+{% for name, cards in secs %}
+<div class="section" id="{{ name | slug }}">
+<h2 class="section-head">{{ name }}</h2>
+{% for c in cards %}{{ ui.card(c, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+</div>
+{% endfor %}
+</body>
+</html>

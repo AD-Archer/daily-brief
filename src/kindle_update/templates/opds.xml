@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog" xmlns:dc="http://purl.org/dc/terms/">
+  <id>urn:kindle-update:catalog</id>
+  <title>{{ title }}</title>
+  <updated>{{ updated }}</updated>
+  <author><name>{{ title }}</name></author>
+  <link rel="self" href="{{ base }}/opds.xml" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  <link rel="start" href="{{ base }}/opds.xml" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  {% for e in editions %}
+  <entry>
+    <title>{{ title }}, {{ e.date }}</title>
+    <id>urn:kindle-update:{{ e.date }}</id>
+    <updated>{{ e.iso }}</updated>
+    <author><name>{{ title }}</name></author>
+    <dc:language>en</dc:language>
+    <summary>{{ e.headline }}{% if e.dek %}. {{ e.dek }}{% endif %}</summary>
+    <link rel="http://opds-spec.org/acquisition" href="{{ base }}/editions/{{ e.date }}.epub" type="application/epub+zip"/>
+    <link rel="alternate" href="{{ base }}/editions/{{ e.date }}.html" type="text/html"/>
+  </entry>
+  {% endfor %}
+</feed>

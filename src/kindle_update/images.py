@@ -1,0 +1,128 @@
+"""Find and prepare photos for e-ink: greyscale, ≤600px wide, cached on disk.
+
+Sources (no API keys, no LLM tokens):
+- any direct image URL (RSS media:thumbnail, enclosures…)
+- Wikipedia's page summary image for a title ("Dublin", "Burlington, Vermont")
+- an article page's og:image
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import re
+import shutil
+from io import BytesIO
+from pathlib import Path
+from urllib.parse import quote
+
+import httpx
+from PIL import Image, ImageOps
+
+USER_AGENT = "kindle-update/0.1 (self-hosted e-reader newspaper)"
+_OG_RE = re.compile(
+    r"""<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']"""
+    r"""|<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image)["']""",
+    re.I,
+)
+
+
+def new_http() -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": USER_AGENT})
+
+
+def _process(data: bytes, max_width: int) -> bytes:
+    im = Image.open(BytesIO(data))
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("RGBA", "LA", "P"):
+        bg = Image.new("RGB", im.size, "white")
+        bg.paste(im.convert("RGBA"), mask=im.convert("RGBA").split()[-1])
+        im = bg
+    im = im.convert("L")
+    if im.width > max_width:
+        im = im.resize((max_width, round(im.height * max_width / im.width)), Image.LANCZOS)
+    im = ImageOps.autocontrast(im, cutoff=1)
+    out = BytesIO()
+    im.save(out, "JPEG", quality=72, optimize=True)
+    return out.getvalue()
+
+
+class ImageStore:
+    """Images land in output/editions/img/ and are referenced from cards as "img/<hash>.jpg"."""
+
+    def __init__(self, cache_dir: Path, out_dir: Path, http: httpx.AsyncClient, max_width: int = 600):
+        self.cache_dir = cache_dir
+        self.out_dir = out_dir
+        self.http = http
+        self.max_width = max_width
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+    async def from_url(self, url: str) -> str | None:
+        if not url or not url.startswith(("http://", "https://")):
+            return None
+        name = hashlib.sha1(url.encode()).hexdigest()[:16] + ".jpg"
+        cached = self.cache_dir / name
+        try:
+            if not cached.exists():
+                r = await self.http.get(url)
+                r.raise_for_status()
+                if not r.headers.get("content-type", "").startswith("image/"):
+                    return None
+                cached.write_bytes(await asyncio.to_thread(_process, r.content, self.max_width))
+            shutil.copy(cached, self.out_dir / name)
+            return f"img/{name}"
+        except Exception:  # noqa: BLE001 - a missing photo never breaks the paper
+            return None
+
+    def width(self, rel: str) -> int:
+        try:
+            with Image.open(self.out_dir.parent / rel) as im:
+                return im.width
+        except Exception:  # noqa: BLE001
+            return 0
+
+    async def wikipedia(self, title: str) -> tuple[str | None, str]:
+        """Lead image of a Wikipedia article. Returns (path, caption)."""
+        tried = []
+        for t in (title, title.split(",")[0].strip()):
+            if not t or t in tried:
+                continue
+            tried.append(t)
+            try:
+                r = await self.http.get(
+                    f"https://en.wikipedia.org/api/rest_v1/page/summary/{quote(t.replace(' ', '_'), safe='')}"
+                )
+                if r.status_code != 200:
+                    continue
+                j = r.json()
+                if j.get("type") == "disambiguation":
+                    continue
+                src = (j.get("thumbnail") or {}).get("source") or (j.get("originalimage") or {}).get("source")
+                if not src:
+                    continue
+                # Wikimedia only serves standard thumbnail widths (330, 960, 1280…): ask for 960, else the default.
+                path = await self.from_url(re.sub(r"/(\d+)px-", "/960px-", src)) or await self.from_url(src)
+                if path:
+                    return path, f"{j.get('title', t)} · Wikipedia"
+            except Exception:  # noqa: BLE001
+                continue
+        return None, ""
+
+    async def og_image(self, page_url: str) -> str | None:
+        try:
+            async with self.http.stream("GET", page_url) as r:
+                if r.status_code != 200 or "html" not in r.headers.get("content-type", ""):
+                    return None
+                head = b""
+                async for chunk in r.aiter_bytes():
+                    head += chunk
+                    if len(head) > 300_000 or b"</head>" in head:
+                        break
+            m = _OG_RE.search(head.decode("utf-8", "ignore"))
+            url = (m.group(1) or m.group(2)) if m else None
+            if url and url.startswith("//"):
+                url = "https:" + url
+            return await self.from_url(url) if url else None
+        except Exception:  # noqa: BLE001
+            return None

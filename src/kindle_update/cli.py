@@ -1,0 +1,135 @@
+"""kindle-update CLI.
+
+  kindle-update build [--only work,world] [--send]   research + write + render today's edition
+  kindle-update render [--date YYYY-MM-DD]           re-render a saved edition (no AI calls)
+  kindle-update tools                                connect to MCP servers and list their tools
+  kindle-update serve [--port 8080]                  serve the paper + settings UI (/settings/)
+  kindle-update send [--date YYYY-MM-DD]             email an edition's EPUB to your Kindle
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from pathlib import Path
+
+from .config import load_config
+from .render import load_edition, render_edition
+
+
+def main(argv: list[str] | None = None) -> None:
+    import logging
+
+    logging.getLogger("mcp").setLevel(logging.ERROR)  # e.g. harmless "Session termination failed: 202"
+    p = argparse.ArgumentParser(prog="kindle-update", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("-c", "--config", default="config.yaml")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build")
+    b.add_argument("--only", help="comma-separated section slugs (file names without .md)")
+    b.add_argument("--send", action="store_true", help="also email the EPUB to your Kindle")
+    r = sub.add_parser("render")
+    r.add_argument("--date")
+    sub.add_parser("tools")
+    sub.add_parser("mcp", help="run the newspaper MCP server over stdio")
+    sub.add_parser("scan-travel", help="scan the calendar for trips now")
+    s = sub.add_parser("serve")
+    s.add_argument("--port", type=int, default=8080)
+    s.add_argument("--host", default="0.0.0.0")
+    d = sub.add_parser("send")
+    d.add_argument("--date")
+    args = p.parse_args(argv)
+    cfg = load_config(args.config)
+
+    if args.cmd == "build":
+        from .pipeline import build_edition
+
+        only = [x.strip() for x in args.only.split(",")] if args.only else None
+        asyncio.run(build_edition(cfg, only, args.send))
+
+    elif args.cmd == "render":
+        out = render_edition(cfg, load_edition(cfg, args.date))
+        print(f"{out['html']}\n{out['epub']}")
+
+    elif args.cmd == "mcp":
+        _stdio_mcp(Path(args.config).resolve())
+
+    elif args.cmd == "scan-travel":
+        from .travel import scan
+
+        r = asyncio.run(scan(cfg))
+        for st in r["stays"]:
+            print(f"{st['from']} → {st['to']}  {st['place']}  [{st['status']}]  {st.get('source', '')}")
+
+    elif args.cmd == "tools":
+        asyncio.run(_list_tools(cfg))
+
+    elif args.cmd == "serve":
+        _serve(args.config, args.host, args.port)
+
+    elif args.cmd == "send":
+        _send(cfg, args.date)
+
+
+def _send(cfg, date: str | None) -> None:
+    from .pipeline import send_latest
+
+    print(f"Sent {send_latest(cfg, date)} to Kindle.")
+
+
+async def _list_tools(cfg) -> None:
+    from .mcp_hub import MCPHub
+
+    async with MCPHub(cfg.get("mcp_servers")) as hub:
+        for server, tools in hub.tools.items():
+            print(f"\n{server} ({len(tools)} tools)")
+            for t in tools:
+                first = (t.description or "").strip().splitlines()[0][:90] if t.description else ""
+                print(f"  {t.tool:40} {first}")
+        for server, err in hub.errors.items():
+            print(f"\n{server}: FAILED: {err}")
+
+
+def _stdio_mcp(config_path: Path) -> None:
+    """The newspaper MCP server over stdio, for Claude Desktop/Code and other MCP clients."""
+    from .history import ContentHistory, fallback_message
+    from .mcp_hub import MCPHub
+    from .paper_mcp import PaperHooks, build_paper_mcp
+    from .pipeline import build_edition
+    from .travel import scan
+
+    history = ContentHistory(config_path.parent)
+    history.ensure()
+
+    def on_change() -> None:
+        if history.stage():
+            history.commit(fallback_message(history.staged_files()) + " (via MCP)")
+
+    async def start_build(only):
+        ed = await build_edition(load_config(config_path), only, log=lambda m: None)
+        return f"Built {ed.date}: {ed.headline}"
+
+    async def catalog():
+        servers = load_config(config_path).get("mcp_servers") or {}
+        async with MCPHub(servers, verbose=False) as hub:
+            return {n: {"ok": True, "tools": [{"name": t.tool, "description": t.description} for t in ts]}
+                    for n, ts in hub.tools.items()}
+
+    build_paper_mcp(PaperHooks(
+        config_path=config_path, on_change=on_change, start_build=start_build,
+        build_status=lambda: {"running": False}, tool_catalog=catalog,
+        scan_travel=lambda: scan(load_config(config_path)),
+    )).run("stdio")
+
+
+def _serve(config_path: str, host: str, port: int) -> None:
+    import uvicorn
+
+    from .web import create_app
+
+    print(f"Paper:    http://{host}:{port}/   (OPDS /opds.xml, RSS /feed.xml)")
+    print(f"Settings: http://{host}:{port}/settings/")
+    uvicorn.run(create_app(Path(config_path)), host=host, port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

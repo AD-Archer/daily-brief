@@ -1,0 +1,46 @@
+{% import "_cards.html" as ui with context -%}
+{% set hero_image = ed.hero.image if ed.hero else "" -%}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ ed.title }} · {{ ed.date }}</title>
+<link rel="stylesheet" href="{{ prefix }}style.css">
+<link rel="alternate" type="application/rss+xml" title="{{ ed.title }}" href="{{ prefix }}feed.xml">
+</head>
+<body>
+<main class="paper">
+  {{ ui.masthead(ed, date_long) }}
+  <nav class="downloads">
+    <a href="{{ prefix }}editions/{{ ed.date }}.epub">Download EPUB</a> ·
+    <a href="{{ prefix }}index.html">Archive</a> ·
+    <a href="{{ prefix }}feed.xml">RSS</a> ·
+    <a href="{{ prefix }}opds.xml">OPDS</a>
+  </nav>
+
+  {% if ed.lead %}<section class="lead">{{ ui.card(ed.lead) }}</section>{% endif %}
+
+  {% set pages = ed.pages() %}
+  {% if pages|length > 1 %}
+  <nav class="page-nav">{% for title, secs in pages %}<a href="#page-{{ loop.index }}">{{ title or "More" }}</a>{% endfor %}</nav>
+  {% endif %}
+  {% for title, secs in pages %}
+  <section class="paper-page" id="page-{{ loop.index }}">
+    {% if title %}<div class="page-banner"><span>{{ title }}</span><span class="page-no">Page {{ loop.index + 1 }}</span></div>{% endif %}
+    <div class="columns">
+    {% for name, cards in secs %}
+      <section class="section" id="{{ name | slug }}">
+        <h2 class="section-head">{{ name }}</h2>
+        {% for c in cards %}{{ ui.card(c, hide_image=(hero_image and c.image == hero_image)) }}{% endfor %}
+      </section>
+    {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  {{ ui.notes(ed) }}
+  <footer class="colophon">Compiled {{ ed.generated_at }} by agents reading your MCP servers.</footer>
+</main>
+</body>
+</html>

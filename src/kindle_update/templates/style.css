@@ -1,0 +1,72 @@
+/* Newspaper look, pure greyscale for e-ink. */
+:root { --ink: #111; --paper: #fbfaf7; --muted: #555; --rule: #111; --hair: #bbb; }
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; color: var(--ink); background: var(--paper);
+  font: 17px/1.45 Georgia, "Times New Roman", serif; }
+a { color: inherit; }
+.paper { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+
+.masthead { text-align: center; }
+.rule-top { border-top: 4px double var(--rule); }
+.rule-bottom { border-top: 1px solid var(--rule); border-bottom: 3px double var(--rule); height: 5px; }
+.nameplate { font: 700 clamp(2.2rem, 7vw, 4.4rem)/1.05 "Old English Text MT", "UnifrakturMaguntia", Georgia, serif;
+  letter-spacing: .01em; margin: 14px 0 8px; }
+.dateline { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  font: 600 .8rem/1.4 Georgia, serif; text-transform: uppercase; letter-spacing: .08em;
+  border-top: 1px solid var(--rule); padding: 5px 2px; }
+
+.headline { font: 700 clamp(1.7rem, 4.5vw, 2.8rem)/1.08 Georgia, serif; text-align: center; margin: 22px 0 6px; }
+.dek { text-align: center; font-style: italic; color: var(--muted); margin: 0 auto 10px; max-width: 46rem; }
+.downloads { text-align: center; font-size: .85rem; margin-bottom: 18px; color: var(--muted); }
+
+.lead .card { border: 2px solid var(--rule); padding: 14px 18px; margin: 0 0 22px; }
+.lead .card h3 { font-size: 1.35rem; margin-top: 0; }
+.lead .card li { margin: .25em 0; }
+
+.columns { column-count: 3; column-gap: 28px; column-rule: 1px solid var(--hair); }
+@media (max-width: 900px) { .columns { column-count: 2; } }
+@media (max-width: 600px) { .columns { column-count: 1; } }
+
+.section { break-inside: avoid-column; margin-bottom: 18px; }
+.section-head { font: 700 .85rem/1 Georgia, serif; text-transform: uppercase; letter-spacing: .14em;
+  border-top: 3px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 6px 0; margin: 0 0 10px; }
+
+.card { break-inside: avoid; margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--hair); }
+.card h3 { font: 700 1.12rem/1.2 Georgia, serif; margin: 0 0 6px; }
+.card.p1 h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.card p { margin: 0 0 .5em; }
+.card ul { margin: .3em 0 0; padding-left: 1.1em; }
+.card li { margin: .15em 0; }
+.card.brief h3 { font-size: 1rem; }
+.card.brief { font-size: .95rem; }
+.stat-title { font: 700 1.5rem/1.15 Georgia, serif; margin: 0 0 4px; }
+.kicker, .muted { color: var(--muted); font-size: .85rem; }
+.kicker { text-transform: uppercase; letter-spacing: .1em; margin: 0 0 4px; }
+
+.notes { border: 1px dashed var(--muted); padding: 8px 12px; font-size: .85rem; color: var(--muted); margin-top: 18px; }
+.notes ul { margin: 4px 0 0; }
+.archive { list-style: none; padding: 0; }
+.archive li { padding: 6px 0; border-bottom: 1px solid var(--hair); }
+.colophon { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 24px;
+  border-top: 3px double var(--rule); padding-top: 8px; }
+
+.photo { margin: 6px 0 10px; }
+.photo img { display: block; width: 100%; height: auto; filter: grayscale(1); }
+.caption { font-size: .75rem; color: var(--muted); margin: 3px 0 0; font-style: italic; }
+.hero { max-width: 760px; margin: 0 auto 18px; }
+.card h3 a { text-decoration: none; }
+.card table { width: 100%; border-collapse: collapse; font-size: .88rem; margin: 4px 0; }
+.card th, .card td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--hair); }
+.card th { font-weight: 700; border-bottom: 1.5px solid var(--ink); }
+
+.page-nav { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; font: 700 .8rem/1 Georgia, serif;
+  text-transform: uppercase; letter-spacing: .12em; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+  padding: 8px 0; margin: 0 0 22px; }
+.page-nav a { text-decoration: none; }
+.paper-page { margin-top: 30px; }
+.page-banner { display: flex; justify-content: space-between; align-items: baseline; border-top: 6px solid var(--ink);
+  border-bottom: 1px solid var(--ink); padding: 6px 0 4px; margin-bottom: 16px; }
+.page-banner span:first-child { font: 900 clamp(1.4rem, 4vw, 2.1rem)/1 Georgia, serif; text-transform: uppercase; letter-spacing: .04em; }
+.page-no { font: .75rem/1 Georgia, serif; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+.toc { padding-left: 1.1em; }

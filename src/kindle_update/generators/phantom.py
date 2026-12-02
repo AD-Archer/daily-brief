@@ -1,0 +1,156 @@
+"""Phantom operator report, computed straight from the Phantom MCP tools. No LLM.
+
+- Review queue: size, change since the last edition, age of the oldest waiting projects
+- Yesterday: ships in vs. decisions out (approved / rejected / sent back), new projects, hours awarded
+- Shop: open/closed, orders to fulfil, the oldest open order, yesterday's orders and grants
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from ..models import Card
+from . import GeneratorContext
+
+NAME = "phantom"
+DESCRIPTION = "Phantom review queue, shop and yesterday's activity, with day-over-day changes. No AI."
+DEFAULT_OPTIONS: dict[str, Any] = {
+    "server": "homeserver",
+    "max_review_scan": 3000,  # projects to page through when counting the review queue
+    "stale_days": 14,  # flag reviews waiting longer than this
+}
+
+
+OPTIONS_SCHEMA = [
+    {"key": "server", "label": "MCP server with the Phantom tools", "type": "server"},
+    {"key": "stale_days", "label": "Flag reviews waiting longer than (days)", "type": "number", "min": 1},
+    {"key": "max_review_scan", "label": "Most projects to count in the queue", "type": "number", "min": 100},
+]
+
+
+def _age_days(iso: str, now: datetime) -> int:
+    try:
+        return (now - datetime.fromisoformat(iso.replace("Z", "+00:00"))).days
+    except ValueError:
+        return 0
+
+
+def _delta(now: int, before: int | None) -> str:
+    if before is None or now == before:
+        return ""
+    return f" ({'+' if now > before else '−'}{abs(now - before)})"
+
+
+def _n(count: int, capped: bool) -> str:
+    return f"{count}+" if capped else str(count)
+
+
+async def build(ctx: GeneratorContext) -> list[Card]:
+    opts = {**DEFAULT_OPTIONS, **(ctx.options or {})}
+    now = datetime.now(timezone.utc)
+    yday = (now - timedelta(days=1)).date().isoformat()
+
+    async def audit(prefix: str) -> tuple[Counter, bool]:
+        r = await ctx.tool("phantom_search_audit", {"action": prefix, "from": yday, "to": yday, "limit": 100})
+        return Counter(e["action"] for e in r.get("events", [])), bool(r.get("more"))
+
+    async def review_queue() -> list[dict[str, Any]]:
+        items, offset = [], 0
+        while len(items) < opts["max_review_scan"]:
+            r = await ctx.tool("phantom_search_projects", {"status": "review", "limit": 100, "offset": offset})
+            items += r.get("projects", [])
+            if not r.get("more"):
+                break
+            offset = r.get("nextOffset", offset + 100)
+        return items
+
+    (status, orders, review, (proj, proj_cap), (subs, subs_cap), (ords, ords_cap), awards) = await asyncio.gather(
+        ctx.tool("phantom_site_status"),
+        ctx.tool("phantom_list_orders", {"limit": 100}),
+        review_queue(),
+        audit("project"),
+        audit("submission"),
+        audit("order"),
+        ctx.tool("phantom_search_ledger", {"type": "submission_award", "from": yday, "to": yday, "limit": 100}),
+    )
+
+    # --- state: compare with the last edition before today ---------------------------------
+    counts = orders.get("counts", {})
+    to_fulfil = counts.get("placed", 0) + counts.get("on_hold", 0)
+    snap = {"review": len(review), "to_fulfil": to_fulfil, "unfulfilled": counts.get("unfulfilled", 0),
+            "fulfilled": counts.get("fulfilled", 0)}
+    history = ctx.state.load()
+    today = ctx.now.date().isoformat()
+    prev_days = sorted(d for d in history if d < today)
+    prev = history[prev_days[-1]] if prev_days else {}
+    history[today] = snap
+    ctx.state.save({d: history[d] for d in sorted(history)[-30:]})
+
+    cards: list[Card] = []
+
+    # --- review queue -------------------------------------------------------------------------
+    capped_scan = len(review) >= opts["max_review_scan"]
+    oldest = sorted(review, key=lambda p: p.get("createdAt", ""))[:3]
+    stale = [p for p in review if _age_days(p.get("createdAt", ""), now) > opts["stale_days"]]
+    fraud = sum(1 for p in review if p.get("fraudHold"))
+    shipped = subs.get("submission.shipped", 0)
+    decided = subs.get("submission.approved", 0) + subs.get("submission.rejected", 0)
+    body = [f"Yesterday {_n(shipped, subs_cap)} ships came in and {decided} were decided "
+            f"({subs.get('submission.approved', 0)} approved, {subs.get('submission.rejected', 0)} rejected); "
+            f"{subs.get('submission.changes_done', 0)} came back after changes."]
+    if shipped > decided * 2 and shipped >= 5:
+        body.append("**The queue is growing faster than it's being reviewed.**")
+    items = [f"#{p['number']} {p['name']}: waiting {_age_days(p.get('createdAt', ''), now)} days" for p in oldest]
+    if stale:
+        items.append(f"{len(stale)} waiting more than {opts['stale_days']} days")
+    if fraud:
+        items.append(f"{fraud} under a fraud hold")
+    cards.append(Card(
+        section=ctx.section, kind="stat", priority=1,
+        title=f"Review queue: {_n(len(review), capped_scan)}{_delta(len(review), prev.get('review'))}",
+        body=" ".join(body), items=items,
+    ))
+
+    # --- shop ---------------------------------------------------------------------------------
+    open_orders = [o for o in orders.get("orders", []) if o.get("state") in ("placed", "on_hold")]
+    open_orders.sort(key=lambda o: o.get("placedAt", ""))
+    shop = status.get("shop", {})
+    shop_line = "Shop open" if shop.get("open") else f"**Shop closed**: {status.get('shopClosedMessage', '')}"
+    if shop.get("closesAt"):
+        shop_line += f", closes {shop['closesAt'][:10]}"
+    if not status.get("launched"):
+        shop_line = "**Phantom is not launched.** " + shop_line
+    products = Counter(o.get("product", "?") for o in open_orders)
+    items = []
+    if open_orders:
+        o = open_orders[0]
+        items.append(f"Oldest open: {o.get('product')} ({o.get('fulfilment', '').replace('_', ' ')}), "
+                     f"waiting {_age_days(o.get('placedAt', ''), now)} days")
+    if products:
+        items.append("Open: " + ", ".join(f"{p} ×{n}" if n > 1 else p for p, n in products.most_common(5)))
+    items.append(f"Yesterday: {_n(ords.get('order.placed', 0), ords_cap)} placed, {ords.get('order.fulfil', 0)} fulfilled, "
+                 f"{ords.get('order.grant_issued', 0)} HCB grants issued, {ords.get('order.cancel', 0)} cancelled")
+    if counts.get("unfulfilled"):
+        items.append(f"{counts['unfulfilled']} marked unfulfilled")
+    cards.append(Card(
+        section=ctx.section, priority=1 if to_fulfil else 2,
+        title=f"{to_fulfil} order{'s' * (to_fulfil != 1)} to fulfil{_delta(to_fulfil, prev.get('to_fulfil'))}",
+        body=shop_line + f". {counts.get('fulfilled', 0)} fulfilled all-time"
+             + _delta(counts.get("fulfilled", 0), prev.get("fulfilled")) + ".",
+        items=items,
+    ))
+
+    # --- yesterday's activity ---------------------------------------------------------------------
+    entries = awards.get("entries", [])
+    hours = sum(float(e.get("hours") or 0) for e in entries)
+    cards.append(Card(
+        section=ctx.section, kind="brief", priority=3,
+        title="Yesterday on Phantom",
+        body=(f"{_n(proj.get('project.created', 0), proj_cap)} projects started, {proj.get('project.deleted', 0)} deleted; "
+              f"{_n(len(entries), bool(awards.get('more')))} award{'s' * (len(entries) != 1)} totalling {hours:g}h; "
+              f"{subs.get('submission.withdrawn', 0)} ships withdrawn."),
+    ))
+    return cards

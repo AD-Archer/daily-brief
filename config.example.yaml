@@ -1,0 +1,73 @@
+# kindle-update configuration. Copy to config.yaml.
+# Any value can reference an env var as ${NAME} or ${NAME:-default}; secrets live in .env.
+
+paper:
+  title: "The Daily Brief"
+  owner: "Antonio"
+  timezone: "America/New_York"
+  # Public URL of your server, used for absolute links in the OPDS/RSS feeds.
+  base_url: "http://localhost:8080"
+  keep_editions: 30          # how many past editions the feeds list
+
+llm:
+  # Any OpenAI-compatible endpoint. The model must support tool calling.
+  base_url: ${LLM_BASE_URL}
+  api_key: ${LLM_API_KEY}
+  model: ${LLM_MODEL}
+  temperature: 0.3           # remove for models that reject it (e.g. o-series)
+  concurrency: 3             # sections researched in parallel
+  # Standing instructions given to every section's agent.
+  instructions: |
+    I work at Hack Club. Prioritise things that block other people (reviews, replies),
+    then deadlines, then everything else. Be direct and brief. Ignore newsletters and promos.
+
+# MCP servers the agents may use. Sections pick which ones they get by name.
+# A server that fails to connect is skipped (and noted in the paper), never fatal.
+#
+# Transports:
+#   url: ...                     streamable HTTP (default)
+#   url: ... + transport: sse    legacy SSE
+#   command: ... + args: [...]   local stdio process
+# Optional per server:
+#   tools: [a, b]       only expose these tools (keeps small models focused)
+#   exclude: [c]        hide these tools
+#   enabled: false
+mcp_servers:
+  homeserver:
+    url: ${HOMESERVER_MCP_URL:-http://homeserver.local:8793/}
+    headers:
+      Authorization: "Bearer ${HOMESERVER_MCP_TOKEN}"
+    # Never let the newspaper trigger actions, even through a "readonly" token.
+    exclude:
+      - soulseek_slskd_search
+      - soulseek_slskd_cancel_search
+      - soulseek_slskd_enqueue_download
+      - soulseek_slskd_cancel_download
+      - soulseek_slskd_clear_completed_downloads
+      - arr_get_releases      # runs a live indexer search
+
+  github:
+    url: https://api.githubcopilot.com/mcp/readonly
+    headers:
+      Authorization: "Bearer ${GITHUB_TOKEN}"   # falls back to `gh auth token`
+    tools: [get_me, search_pull_requests, search_issues, search_commits, pull_request_read]
+
+  # Example stdio server:
+  # gmail:
+  #   command: npx
+  #   args: ["-y", "@some/gmail-mcp"]
+  #   env: { GMAIL_TOKEN: "${GMAIL_TOKEN}" }
+
+delivery:
+  kindle:
+    enabled: false
+    to: ${KINDLE_EMAIL}
+    smtp_host: ${SMTP_HOST:-smtp.gmail.com}
+    smtp_port: ${SMTP_PORT:-587}
+    smtp_user: ${SMTP_USER}
+    smtp_password: ${SMTP_PASSWORD}
+
+# When the server (kindle-update serve) runs things on its own, in the paper's timezone.
+schedule:
+  build: "06:30"            # daily edition (sent to the Kindle if delivery is on); "" to turn off
+  travel_scan: "sun 18:00"  # weekly calendar scan for trips; review them under Travel
