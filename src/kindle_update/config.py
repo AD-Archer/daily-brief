@@ -1,4 +1,7 @@
-"""Load config.yaml (+ .env), expanding ${VAR} and ${VAR:-default}."""
+"""Load the settings (from data/paper.db, + .env), expanding ${VAR} and ${VAR:-default}.
+
+`config.yaml` is only read once, as the first-run import into the database; its folder is the project root.
+"""
 
 from __future__ import annotations
 
@@ -38,17 +41,14 @@ def _github_token_fallback() -> None:
 
 
 def load_config(path: str | Path = "config.yaml") -> dict[str, Any]:
+    from .store import open_store
+
     path = Path(path).resolve()
     root = path.parent
     load_dotenv(root / ".env", override=True)  # .env is the source of truth (the settings UI edits it)
     _github_token_fallback()
-    if not path.exists():
-        example = root / "config.example.yaml"
-        if not example.exists():
-            raise SystemExit(f"No config found at {path}")
-        print(f"[config] {path.name} not found, using {example.name}")
-        path = example
-    cfg = _expand(yaml.safe_load(path.read_text()) or {})
+    text = open_store(root, config_file=path).config_text() or ""
+    cfg = _expand(yaml.safe_load(text) or {})
     cfg["_root"] = str(root)
     return cfg
 

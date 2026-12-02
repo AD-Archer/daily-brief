@@ -1,10 +1,10 @@
-"""Read/write config.yaml (comment-preserving), .env values, and section files for the web UI."""
+"""Read/write the settings (comment-preserving YAML in the store), .env values, and sections for the web UI."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
-import shutil
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -13,6 +13,8 @@ import yaml
 from dotenv import dotenv_values, set_key
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+
+from .store import StaleWrite, open_store
 
 ENV_REF = re.compile(r"\$\{([A-Za-z0-9_]+)(?::-([^}]*))?\}")
 SECRET_RE = re.compile(r"KEY|TOKEN|PASSWORD|SECRET", re.I)
@@ -24,39 +26,41 @@ def is_secret(var: str) -> bool:
 
 
 class SettingsStore:
-    def __init__(self, root: Path, config_path: Path):
+    def __init__(self, root: Path, config_path: Path | None = None):
         self.root = root
-        self.config_path = config_path
+        self.config_path = config_path  # only used for the first-run import
         self.env_path = root / ".env"
-        self.sections_dir = root / "sections"
+        self.db = open_store(root, config_file=config_path)
         self._yaml = YAML()
         self._yaml.preserve_quotes = True
         self._yaml.width = 120
 
-    # --- config.yaml ----------------------------------------------------------------
+    # --- settings (YAML document in the store) ----------------------------------------
 
     def _load_doc(self) -> CommentedMap:
-        if not self.config_path.exists():
-            shutil.copy(self.root / "config.example.yaml", self.config_path)
-        return self._yaml.load(self.config_path.read_text()) or CommentedMap()
+        return self._yaml.load(self.db.config_text() or "") or CommentedMap()
 
     def read(self) -> dict[str, Any]:
         """Raw (unexpanded) config + every ${VAR} it references, with secrets masked."""
-        raw = yaml.safe_load(self.config_path.read_text() if self.config_path.exists()
-                             else (self.root / "config.example.yaml").read_text()) or {}
+        raw = yaml.safe_load(self.db.config_text() or "") or {}
         return {"config": raw, "env": self._env_info(raw), "version": self.version()}
 
     def version(self) -> str:
-        """Changes whenever config.yaml changes on disk (used to refuse stale saves)."""
-        return str(self.config_path.stat().st_mtime_ns) if self.config_path.exists() else "0"
+        """Changes whenever the settings are saved (used to refuse stale saves)."""
+        return str(self.db.config_revision())
 
-    def write(self, config: dict[str, Any] | None, env: dict[str, str] | None) -> None:
+    def write(self, config: dict[str, Any] | None, env: dict[str, str] | None,
+              expected_version: str | None = None) -> None:
+        """Save settings and .env values. With expected_version, raises StaleWrite if someone saved in between."""
         if config is not None:
             doc = self._load_doc()
             _merge(doc, config)
             buf = StringIO()
             self._yaml.dump(doc, buf)
-            self.config_path.write_text(buf.getvalue())
+            expected = int(expected_version) if expected_version and expected_version.isdigit() else None
+            if expected_version and expected is None:
+                raise StaleWrite("unknown version")
+            self.db.set_config_text(buf.getvalue(), expected)
         for var, value in (env or {}).items():
             if not re.fullmatch(r"[A-Za-z0-9_]+", var):
                 continue
@@ -99,12 +103,9 @@ class SettingsStore:
 
     def list_sections(self) -> list[dict[str, Any]]:
         out = []
-        for p in sorted(self.sections_dir.glob("*.md")):
-            if p.name.startswith(("_", ".")):
-                continue
-            meta, body = _split(p.read_text())
+        for slug, meta, body in self.db.list_sections():
             options = meta.pop("options", None)
-            out.append({"slug": p.stem, "meta": meta, "prompt": body, "options": options or {},
+            out.append({"slug": slug, "meta": meta, "prompt": body, "options": options or {},
                         "options_yaml": yaml.safe_dump(options, sort_keys=False, allow_unicode=True) if options else ""})
         return sorted(out, key=lambda s: (int(s["meta"].get("order", 50)), s["slug"]))
 
@@ -124,15 +125,11 @@ class SettingsStore:
             if not isinstance(options, dict):
                 raise ValueError("Options must be a YAML mapping (key: value lines).")
             meta["options"] = options
-        text = "---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n" + prompt.strip() + "\n"
-        (self.sections_dir / f"{slug}.md").write_text(text)
-        if rename_from and rename_from != slug:
-            old = self.sections_dir / f"{rename_from}.md"
-            if old.exists():
-                old.unlink()
+        # JSON-safe (e.g. a date in the options becomes text), like everything in the store.
+        self.db.put_section(slug, json.loads(json.dumps(meta, default=str)), prompt.strip(), rename_from)
 
     def save_pages(self, pages: list[dict[str, Any]]) -> list[dict[str, str]]:
-        """Write sections/pages.yaml. Sections on a page that no longer exists move to the first page."""
+        """Replace the page list. Sections on a page that no longer exists move to the first page."""
         clean, seen = [], set()
         for p in pages:
             pid = re.sub(r"[^a-z0-9-]", "-", str(p.get("id", "")).lower()).strip("-")
@@ -143,8 +140,7 @@ class SettingsStore:
                           **({"model": str(p["model"])} if p.get("model") else {})})
         if not clean:
             raise ValueError("The paper needs at least one page.")
-        text = "# The paper's pages, in reading order. Each section picks one with `page: <id>`.\n"
-        (self.sections_dir / "pages.yaml").write_text(text + yaml.safe_dump(clean, sort_keys=False, allow_unicode=True))
+        self.db.set_doc("pages", clean)
         for s in self.list_sections():
             if s["meta"].get("page") not in seen:
                 meta = {**s["meta"], "page": clean[0]["id"]}
@@ -154,16 +150,7 @@ class SettingsStore:
     def delete_section(self, slug: str) -> None:
         if not SLUG_RE.match(slug):
             raise ValueError("bad slug")
-        p = self.sections_dir / f"{slug}.md"
-        if p.exists():
-            p.unlink()
-
-
-def _split(text: str) -> tuple[dict[str, Any], str]:
-    if text.startswith("---"):
-        _, fm, body = text.split("---", 2)
-        return yaml.safe_load(fm) or {}, body.strip()
-    return {}, text.strip()
+        self.db.delete_section(slug)
 
 
 def _merge(doc: Any, new: Any) -> Any:

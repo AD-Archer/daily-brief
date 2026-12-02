@@ -5,6 +5,10 @@
   kindle-update tools                                connect to MCP servers and list their tools
   kindle-update serve [--port 8080]                  serve the paper + settings UI (/settings/)
   kindle-update send [--date YYYY-MM-DD]             email an edition's EPUB to your Kindle
+  kindle-update export DIR                           write all content, settings and history out as plain files
+  kindle-update import-files [DIR] [--replace]       load plain files (an export, or the old layout) into the database
+
+Everything lives in data/paper.db next to the config path's folder (the project root).
 """
 
 from __future__ import annotations
@@ -37,7 +41,16 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--host", default="0.0.0.0")
     d = sub.add_parser("send")
     d.add_argument("--date")
+    e = sub.add_parser("export", help="write everything out as plain files (a backup)")
+    e.add_argument("dir")
+    i = sub.add_parser("import-files", help="load plain files into the database")
+    i.add_argument("dir", nargs="?", default=None, help="folder with config.yaml, sections/, data/ (default: project root)")
+    i.add_argument("--replace", action="store_true", help="wipe what the database holds first")
     args = p.parse_args(argv)
+
+    if args.cmd == "import-files":
+        _import_files(Path(args.config).resolve(), args.dir, args.replace)
+        return
     cfg = load_config(args.config)
 
     if args.cmd == "build":
@@ -68,6 +81,31 @@ def main(argv: list[str] | None = None) -> None:
 
     elif args.cmd == "send":
         _send(cfg, args.date)
+
+    elif args.cmd == "export":
+        from .backup import export_files
+        from .store import open_store
+
+        try:
+            n = export_files(open_store(Path(cfg["_root"])), Path(args.dir))
+        except ValueError as err:
+            raise SystemExit(str(err)) from err
+        print(f"Exported {n['items']} items, {n['editions']} editions, {n['state']} state entries and "
+              f"{n['history']} history entries to {args.dir}")
+
+
+def _import_files(config_path: Path, src: str | None, replace: bool) -> None:
+    from .backup import first_run
+    from .store import Store, db_path
+
+    root = config_path.parent
+    src_dir = Path(src).resolve() if src else root
+    store = Store(db_path(root))
+    if store.has_content():
+        if not replace:
+            raise SystemExit(f"{store.path} already has content. Pass --replace to wipe it and import {src_dir}.")
+        store.clear()
+    first_run(store, src_dir, config_path if not src else None)
 
 
 def _send(cfg, date: str | None) -> None:

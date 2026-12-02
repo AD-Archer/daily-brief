@@ -1,4 +1,4 @@
-"""Where will I be? Weekly calendar scan → itinerary you review (sections/itinerary.yaml).
+"""Where will I be? Weekly calendar scan → itinerary you review (kept in the store, see itinerary.py).
 
 Flights are parsed deterministically ("Flight to Dublin (UA 228)"). Other hints (hotels, trips, conferences, all-day
 events in another city) go to the small "utility" model in one call. Your confirmations, edits and dismissals are
@@ -23,6 +23,7 @@ from .config import role_model, root
 from .editor import load_sections
 from .generators.weather import DEFAULT_OPTIONS as WEATHER_DEFAULTS, FLIGHT_RE, _match_place, _parse_dt
 from .mcp_hub import MCPHub
+from .store import open_store
 
 KEPT = {"confirmed", "edited", "dismissed"}
 
@@ -36,7 +37,7 @@ def save_itinerary(cfg: dict[str, Any], data: dict[str, Any]) -> None:
 
 
 def _weather_options(cfg: dict[str, Any]) -> dict[str, Any]:
-    for s in load_sections(root(cfg) / "sections"):
+    for s in load_sections(open_store(root(cfg))):
         if s.generator == "weather":
             return {**WEATHER_DEFAULTS, **s.options}
     return dict(WEATHER_DEFAULTS)

@@ -7,4 +7,5 @@ output/
 data/
 web/node_modules/
 src/kindle_update/webui/dist/
+sections/
 .claude/

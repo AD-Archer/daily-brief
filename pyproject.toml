@@ -30,3 +30,8 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/kindle_update"]
 artifacts = ["src/kindle_update/webui/dist/**"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

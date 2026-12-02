@@ -1,9 +1,5 @@
 # The paper's pages, in reading order. Each section picks one with `page: <id>`.
 - id: day
   title: My Day
-- id: work
-  title: Work
 - id: news
   title: The News
-- id: sports
-  title: Sports

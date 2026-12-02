@@ -1,99 +1,101 @@
-"""Version history for the paper's content (sections/, pages, config.yaml), in data/history.git.
+"""Version history for the paper's content (sections, pages, itinerary, settings), stored in data/paper.db.
 
-Separate from the code repo, never includes .env. Saves are batched: the UI autosaves on every change, and after a
-quiet period the batch becomes one commit whose message a small model writes from the diff.
+Never includes .env. Saves are batched: the UI autosaves on every change, and after a quiet period everything that
+changed since the last change set becomes one new change set, whose message a small model writes from the diff.
+Items are addressed by virtual paths that mirror the old files ("sections/45-sports.md", "config.yaml"), and each
+change set keeps the before/after text of every item it touched.
 """
 
 from __future__ import annotations
 
 import asyncio
-import subprocess
+import difflib
+import secrets
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-TRACKED = ["sections", "config.yaml"]
-AUTHOR = ["-c", "user.name=Daily Brief", "-c", "user.email=history@kindle-update.local"]
+from .store import Store, open_store
+
+
+def new_id() -> str:
+    return secrets.token_hex(6)
+
+
+def unified_diff(path: str, before: str | None, after: str | None, context: int = 3) -> str:
+    """A git-style diff of one item."""
+    head = [f"diff --git a/{path} b/{path}"]
+    if before is None:
+        head.append("new file")
+    elif after is None:
+        head.append("deleted file")
+    lines = difflib.unified_diff(
+        (before or "").splitlines(), (after or "").splitlines(),
+        fromfile="/dev/null" if before is None else f"a/{path}",
+        tofile="/dev/null" if after is None else f"b/{path}", n=context, lineterm="")
+    return "\n".join(head + list(lines)) + "\n"
+
+
+def status(before: str | None, after: str | None) -> str:
+    return "A" if before is None else "D" if after is None else "M"
 
 
 class ContentHistory:
-    def __init__(self, root: Path):
-        self.root = root
-        self.git_dir = root / "data" / "history.git"
+    def __init__(self, root: Path | Store):
+        self.store = root if isinstance(root, Store) else open_store(root)
 
-    def _git(self, *args: str, check: bool = True) -> str:
-        r = subprocess.run(
-            ["git", *AUTHOR, f"--git-dir={self.git_dir}", f"--work-tree={self.root}", *args],
-            capture_output=True, text=True, cwd=self.root,
-        )
-        if check and r.returncode != 0:
-            raise RuntimeError(r.stderr.strip() or f"git {args[0]} failed")
-        return r.stdout
+    def pending(self) -> list[tuple[str, str | None, str | None]]:
+        """(path, before, after) for everything that changed since the last change set."""
+        head, now = self.store.head(), self.store.snapshot()
+        return [(p, head.get(p), now.get(p)) for p in sorted(set(head) | set(now)) if head.get(p) != now.get(p)]
 
     def ensure(self) -> None:
-        if (self.git_dir / "HEAD").exists():
-            return
-        self.git_dir.parent.mkdir(parents=True, exist_ok=True)
-        self._git("init", "-q")
-        self.stage()
-        self._git("commit", "-q", "--allow-empty", "-m", "Start history")
+        """Start the history if there is none yet."""
+        if not self.store.changesets(limit=1):
+            self.commit("Start history")
 
     def stage(self) -> str:
-        """Stage every tracked change; returns a short stat ('' if nothing changed)."""
-        paths = [p for p in TRACKED if (self.root / p).exists()]
-        self._git("add", "-A", "-f", "--", *paths)  # -f: the code repo .gitignore excludes config.yaml
-        return self._git("diff", "--cached", "--stat").strip()
+        """A short summary of what changed ('' if nothing did)."""
+        return "\n".join(f"{status(b, a)} {p}" for p, b, a in self.pending())
 
     def staged_diff(self, limit: int = 6000) -> str:
-        d = self._git("diff", "--cached", "--no-color", "-U2")
+        d = "".join(unified_diff(p, b, a, context=2) for p, b, a in self.pending())
         return d if len(d) <= limit else d[:limit] + "\n…(diff truncated)"
 
     def staged_files(self) -> list[str]:
-        return [f for f in self._git("diff", "--cached", "--name-only").splitlines() if f]
+        return [p for p, _, _ in self.pending()]
 
-    def commit(self, message: str) -> str:
-        self._git("commit", "-q", "-m", message)
-        return self._git("rev-parse", "--short", "HEAD").strip()
+    def commit(self, message: str) -> str | None:
+        """Record everything pending as one change set; returns its short id (None if nothing changed)."""
+        changes = self.pending()
+        if not changes:
+            return None
+        subject, _, body = message.strip().partition("\n")
+        cid = self.store.add_changeset(new_id(), subject.strip() or "Update content", changes, body.strip())
+        return cid[:7]
 
     def log(self, path: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
-        args = ["log", f"-{limit}", "--format=%x1e%H%x1f%aI%x1f%s%x1f%b", "--name-status"]
-        if path:
-            args += ["--follow", "--", path]
-        out = self._git(*args, check=False)
-        entries = []
-        for chunk in out.split("\x1e")[1:]:
-            head, _, files = chunk.partition("\n")
-            sha, date, subject, body = (head.split("\x1f") + ["", "", "", ""])[:4]
-            changed = []
-            for line in files.strip().splitlines():
-                parts = line.split("\t")
-                if len(parts) >= 2:
-                    changed.append({"status": parts[0][0], "path": parts[-1]})
-            entries.append({"commit": sha, "short": sha[:7], "date": date, "subject": subject,
-                            "body": body.strip(), "files": changed})
-        return entries
+        return [{"commit": c["id"], "short": c["id"][:7], "date": c["created_at"], "subject": c["subject"],
+                 "body": c["body"], "files": [{"status": status(f["before"], f["after"]), "path": f["path"]}
+                                              for f in c["changes"]]}
+                for c in self.store.changesets(path, limit)]
 
     def show(self, commit: str, path: str | None = None) -> str:
-        args = ["show", "--no-color", "--format=", commit]
-        if path:
-            args += ["--", path]
-        return self._git(*args, check=False)
+        c = self.store.find_changeset(commit)
+        if not c:
+            return ""
+        return "".join(unified_diff(f["path"], f["before"], f["after"])
+                       for f in c["changes"] if not path or f["path"] == path)
 
     def file_at(self, commit: str, path: str) -> str | None:
-        r = subprocess.run(["git", f"--git-dir={self.git_dir}", "show", f"{commit}:{path}"],
-                           capture_output=True, text=True, cwd=self.root)
-        return r.stdout if r.returncode == 0 else None
+        c = self.store.find_changeset(commit)
+        return self.store.text_at(c["seq"], path) if c else None
 
     def restore(self, commit: str, path: str) -> None:
         """Put `path` back the way it was at `commit` (deleting it if it didn't exist then)."""
-        if not any(path == t or path.startswith(t + "/") for t in TRACKED) or ".." in path:
-            raise ValueError("That file isn't part of the paper's history.")
-        content = self.file_at(commit, path)
-        target = self.root / path
-        if content is None:
-            target.unlink(missing_ok=True)
-        else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content)
+        c = self.store.find_changeset(commit)
+        if not c:
+            raise ValueError(f"No version {commit[:12]} in the history.")
+        self.store.apply(path, self.store.text_at(c["seq"], path))
 
 
 def fallback_message(files: list[str]) -> str:
@@ -112,7 +114,7 @@ line and up to 3 short "- " bullets. Reply with only the message.
 
 
 class AutoCommitter:
-    """Debounced commits: call touch() after each save; commits once things are quiet for `delay` seconds."""
+    """Debounced change sets: call touch() after each save; records one once things are quiet for `delay` seconds."""
 
     def __init__(self, history: ContentHistory, write_message: Callable[[str], Awaitable[str]] | None,
                  delay: float = 20.0):
@@ -146,6 +148,6 @@ class AutoCommitter:
                     diff = await asyncio.to_thread(self.history.staged_diff)
                     msg = (await asyncio.wait_for(self.write_message(COMMIT_PROMPT.format(diff=diff)), 30)).strip()
                     msg = msg.strip("`\"' \n").removeprefix("git commit -m").strip("`\"' \n")
-                except Exception:  # noqa: BLE001 - a commit message is never worth losing a commit
+                except Exception:  # noqa: BLE001 - a message is never worth losing a change set
                     msg = None
             return await asyncio.to_thread(self.history.commit, msg or fallback_message(files))

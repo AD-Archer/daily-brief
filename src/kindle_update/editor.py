@@ -1,8 +1,8 @@
 """The newsroom: generators (plain Python) and agents (LLM + MCP tools) per section, then a front-page pass.
 
-Content lives in sections/:
-  pages.yaml      the paper's pages in order: [{id, title}]
-  NN-name.md      one section each: front matter (page, generator or tools, instructions…) + the brief
+Content lives in the store (data/paper.db):
+  pages           the paper's pages in order: [{id, title}]
+  sections        one each, named like "NN-name": front matter (page, generator or tools, instructions…) + the brief
 """
 
 from __future__ import annotations
@@ -12,11 +12,9 @@ import fnmatch
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-import yaml
 from openai import AsyncOpenAI
 
 from .agent import chat, parse_json, run_agent
@@ -25,6 +23,7 @@ from .generators import GeneratorContext, GeneratorState, available_generators
 from .images import ImageStore, new_http
 from .mcp_hub import MCPHub
 from .models import Card, Edition
+from .store import Store, open_store
 
 DEFAULT_PAGES = [{"id": "main", "title": "The Paper"}]
 
@@ -34,7 +33,7 @@ class Section:
     slug: str
     title: str
     prompt: str
-    page: str = ""  # id of the newspaper page it appears on (sections/pages.yaml)
+    page: str = ""  # id of the newspaper page it appears on (see load_pages)
     generator: str | None = None  # name of a generator module: produced by Python, no LLM
     options: dict[str, Any] = field(default_factory=dict)  # generator options
     instructions: str = ""  # section-specific writing instructions (agents)
@@ -49,33 +48,22 @@ class Section:
     weekdays: list[str] | None = None  # e.g. ["mon"] for a weekly section
 
 
-def load_pages(directory: Path) -> list[dict[str, str]]:
-    try:
-        pages = yaml.safe_load((directory / "pages.yaml").read_text()) or []
-        pages = [{"id": str(p["id"]), "title": str(p.get("title") or p["id"]), **({"model": str(p["model"])} if p.get("model") else {})}
-                 for p in pages if p.get("id")]
-        return pages or DEFAULT_PAGES
-    except FileNotFoundError:
-        return DEFAULT_PAGES
+def load_pages(store: Store) -> list[dict[str, str]]:
+    pages = store.get_doc("pages") or []
+    pages = [{"id": str(p["id"]), "title": str(p.get("title") or p["id"]), **({"model": str(p["model"])} if p.get("model") else {})}
+             for p in pages if isinstance(p, dict) and p.get("id")]
+    return pages or DEFAULT_PAGES
 
 
-def load_sections(directory: Path) -> list[Section]:
+def load_sections(store: Store) -> list[Section]:
     sections: list[Section] = []
-    for path in sorted(directory.glob("*.md")):
-        if path.name.startswith(("_", ".")):
-            continue
-        raw = path.read_text()
-        meta: dict[str, Any] = {}
-        body = raw
-        if raw.startswith("---"):
-            _, fm, body = raw.split("---", 2)
-            meta = yaml.safe_load(fm) or {}
+    for slug, meta, body in store.list_sections():
         servers = meta.get("servers")
         if servers in ("all", "*"):
             servers = None
         sections.append(Section(
-            slug=path.stem,
-            title=meta.get("title", path.stem.title()),
+            slug=slug,
+            title=meta.get("title", slug.title()),
             prompt=body.strip(),
             page=str(meta.get("page") or ""),
             generator=meta.get("generator") or None,
@@ -161,6 +149,7 @@ class Newsroom:
         self.now = datetime.now(ZoneInfo(self.tzname))
         self.instructions = (llm.get("instructions") or "(none)").strip()
         self.root = root(cfg)
+        self.store = open_store(self.root)
 
     def _fmt(self, template: str, **extra: Any) -> str:
         return template.format(
@@ -175,9 +164,8 @@ class Newsroom:
         With `only` + `previous` (today's saved edition), just those sections are re-run and merged
         into the existing paper, then the front page is rewritten over everything.
         """
-        sections_dir = self.root / "sections"
-        all_sections = [s for s in load_sections(sections_dir) if s.enabled]
-        pages = load_pages(sections_dir)
+        all_sections = [s for s in load_sections(self.store) if s.enabled]
+        pages = load_pages(self.store)
         self.page_models = {p["id"]: p["model"] for p in pages if p.get("model")}
         today = self.now.strftime("%a").lower()
         sections = [s for s in all_sections if not s.weekdays or today in s.weekdays]
@@ -263,7 +251,7 @@ class Newsroom:
         ctx = GeneratorContext(
             section=s.title, options={**getattr(mod, "DEFAULT_OPTIONS", {}), **s.options}, now=self.now,
             hub=self.hub, http=self.http, images=self.images,
-            state=GeneratorState(self.root / "data" / "state" / f"{s.slug}.json"),
+            state=GeneratorState(self.store, f"section.{s.slug}"),
             cache_dir=self.root / "data" / "cache", project_root=self.root, log=self.log,
         )
         try:
