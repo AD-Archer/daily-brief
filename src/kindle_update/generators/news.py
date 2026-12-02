@@ -57,6 +57,17 @@ def _first_image(e: Any) -> str | None:
     return next((l.get("href") for l in e.get("links", []) if str(l.get("type", "")).startswith("image/")), None)
 
 
+def _is_page_chrome(para: str) -> bool:
+    """Leftovers of the article page ("- Published", "Share", "Advertisement"): short lines with no sentence."""
+    words = para.lstrip("-*• ").split()
+    return len(words) <= 3 and not para.rstrip().endswith((".", "?", "!", "\"", "”"))
+
+
+def _site(url: str) -> str:
+    host = re.sub(r"^https?://", "", url).split("/")[0]
+    return host.removeprefix("www.")
+
+
 async def _article_text(ctx: GeneratorContext, url: str, max_words: int) -> str:
     try:
         import trafilatura
@@ -74,10 +85,12 @@ async def _article_text(ctx: GeneratorContext, url: str, max_words: int) -> str:
         return ""
     words, out = 0, []
     for para in [p.strip() for p in text.split("\n") if p.strip()]:
+        if _is_page_chrome(para):
+            continue
         out.append(para)
         words += len(para.split())
         if words >= max_words:
-            out.append(f"[Continue reading]({url})")
+            out.append(f"[Continue reading at {_site(url)}]({url})")
             break
     return "\n\n".join(out)
 

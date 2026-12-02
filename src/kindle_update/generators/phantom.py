@@ -39,9 +39,22 @@ def _age_days(iso: str, now: datetime) -> int:
 
 
 def _delta(now: int, before: int | None) -> str:
+    """", up 12" / ", down 3" against the previous edition; empty when unchanged or unknown."""
     if before is None or now == before:
         return ""
-    return f" ({'+' if now > before else '−'}{abs(now - before)})"
+    return f", {'up' if now > before else 'down'} {abs(now - before)}"
+
+
+def _days(n: int) -> str:
+    return f"{n} day{'s' * (n != 1)}"
+
+
+def _date(iso: str) -> str:
+    try:
+        d = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except ValueError:
+        return iso[:10]
+    return f"{d:%b} {d.day}"
 
 
 def _n(count: int, capped: bool) -> str:
@@ -98,39 +111,47 @@ async def build(ctx: GeneratorContext) -> list[Card]:
     fraud = sum(1 for p in review if p.get("fraudHold"))
     shipped = subs.get("submission.shipped", 0)
     decided = subs.get("submission.approved", 0) + subs.get("submission.rejected", 0)
-    body = [f"Yesterday {_n(shipped, subs_cap)} ships came in and {decided} were decided "
-            f"({subs.get('submission.approved', 0)} approved, {subs.get('submission.rejected', 0)} rejected); "
+    para = [f"Yesterday {_n(shipped, subs_cap)} ships came in and {decided} were decided: "
+            f"{subs.get('submission.approved', 0)} approved, {subs.get('submission.rejected', 0)} rejected. "
             f"{subs.get('submission.changes_done', 0)} came back after changes."]
     if shipped > decided * 2 and shipped >= 5:
-        body.append("**The queue is growing faster than it's being reviewed.**")
-    items = [f"#{p['number']} {p['name']}: waiting {_age_days(p.get('createdAt', ''), now)} days" for p in oldest]
+        para.append("**The queue is growing faster than it's being reviewed.**")
+    waits = []
     if stale:
-        items.append(f"{len(stale)} waiting more than {opts['stale_days']} days")
+        waits.append(f"{len(stale)} {'has' if len(stale) == 1 else 'have'} waited more than {_days(opts['stale_days'])}")
     if fraud:
-        items.append(f"{fraud} under a fraud hold")
+        waits.append(f"{fraud} {'is' if fraud == 1 else 'are'} on a fraud hold")
+    second = " and ".join(waits) + "." if waits else ""
+    if oldest:
+        second = f"{second} Waiting longest:".strip()
+    body = " ".join(para) + (f"\n\n{second}" if second else "")
+    items = [f"No. {p['number']} {p['name']}, {_days(_age_days(p.get('createdAt', ''), now))}" for p in oldest]
     cards.append(Card(
         section=ctx.section, kind="stat", priority=1,
         title=f"Review queue: {_n(len(review), capped_scan)}{_delta(len(review), prev.get('review'))}",
-        body=" ".join(body), items=items,
+        body=body, items=items,
     ))
 
     # --- shop ---------------------------------------------------------------------------------
     open_orders = [o for o in orders.get("orders", []) if o.get("state") in ("placed", "on_hold")]
     open_orders.sort(key=lambda o: o.get("placedAt", ""))
     shop = status.get("shop", {})
-    shop_line = "Shop open" if shop.get("open") else f"**Shop closed**: {status.get('shopClosedMessage', '')}"
-    if shop.get("closesAt"):
-        shop_line += f", closes {shop['closesAt'][:10]}"
+    closed_msg = (status.get("shopClosedMessage") or "").strip().rstrip(".")
+    shop_line = ("The shop is open" if shop.get("open")
+                 else "**The shop is closed**" + (f": {closed_msg}" if closed_msg else ""))
+    if shop.get("open") and shop.get("closesAt"):
+        shop_line += f" until {_date(shop['closesAt'])}"
     if not status.get("launched"):
         shop_line = "**Phantom is not launched.** " + shop_line
     products = Counter(o.get("product", "?") for o in open_orders)
     items = []
     if open_orders:
         o = open_orders[0]
-        items.append(f"Oldest open: {o.get('product')} ({o.get('fulfilment', '').replace('_', ' ')}), "
-                     f"waiting {_age_days(o.get('placedAt', ''), now)} days")
+        how = (o.get("fulfilment") or "").replace("_", " ")
+        items.append(f"Oldest: {o.get('product')}" + (f" ({how})" if how else "")
+                     + f", waiting {_days(_age_days(o.get('placedAt', ''), now))}")
     if products:
-        items.append("Open: " + ", ".join(f"{p} ×{n}" if n > 1 else p for p, n in products.most_common(5)))
+        items.append("Open: " + ", ".join(f"{p} ({n})" if n > 1 else p for p, n in products.most_common(5)))
     items.append(f"Yesterday: {_n(ords.get('order.placed', 0), ords_cap)} placed, {ords.get('order.fulfil', 0)} fulfilled, "
                  f"{ords.get('order.grant_issued', 0)} HCB grants issued, {ords.get('order.cancel', 0)} cancelled")
     if counts.get("unfulfilled"):
@@ -149,8 +170,9 @@ async def build(ctx: GeneratorContext) -> list[Card]:
     cards.append(Card(
         section=ctx.section, kind="brief", priority=3,
         title="Yesterday on Phantom",
-        body=(f"{_n(proj.get('project.created', 0), proj_cap)} projects started, {proj.get('project.deleted', 0)} deleted; "
-              f"{_n(len(entries), bool(awards.get('more')))} award{'s' * (len(entries) != 1)} totalling {hours:g}h; "
+        body=(f"{_n(proj.get('project.created', 0), proj_cap)} projects started and "
+              f"{proj.get('project.deleted', 0)} deleted. {_n(len(entries), bool(awards.get('more')))} "
+              f"award{'s' * (len(entries) != 1)} totalling {hours:g} hour{'s' * (hours != 1)}, and "
               f"{subs.get('submission.withdrawn', 0)} ships withdrawn."),
     ))
     return cards
