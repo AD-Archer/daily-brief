@@ -128,7 +128,7 @@ def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path) 
 
 
 def render_indexes(cfg: dict[str, Any]) -> None:
-    """Rebuild index.html, feed.xml and opds.xml from the saved editions."""
+    """Rebuild index.html, feed.xml and opds.xml from saved editions."""
     paper = cfg.get("paper") or {}
     env = _env(paper.get("owner", ""))
     _, out = paths(cfg)
