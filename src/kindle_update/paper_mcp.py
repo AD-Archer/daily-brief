@@ -95,10 +95,12 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
 
     @mcp.tool()
     def list_sections() -> list[dict[str, Any]]:
-        """Every section: slug, title, page, how it is written (generator name or 'agent'), enabled, weekdays."""
+        """Every section: slug, title, page, how it is written (generator name or 'agent'), enabled, the days it runs
+        and its `when` condition (if any)."""
         return [{"slug": s["slug"], "title": s["meta"].get("title"), "page": s["meta"].get("page"),
                  "written_by": s["meta"].get("generator") or "agent", "enabled": s["meta"].get("enabled", True),
-                 "weekdays": s["meta"].get("weekdays")} for s in store.list_sections()]
+                 "days": s["meta"].get("days") or s["meta"].get("weekdays"), "when": s["meta"].get("when")}
+                for s in store.list_sections()]
 
     @mcp.tool()
     def get_section(slug: str) -> dict[str, Any]:
@@ -144,10 +146,15 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
         weekdays: list[str] | None = None,
         max_cards: int | None = None,
         order: int | None = None,
+        days: str | list[str] | None = None,
+        when: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Change a section. Only the arguments you pass change. `options` REPLACES the generator options (send the
         full object, e.g. from get_section). `tools` are "server.tool" names (agent sections). Use "" to clear
-        instructions or model; weekdays [] means every day."""
+        instructions or model; weekdays [] means every day. `days`: "weekdays", "weekends", ["mon", …] or "" for
+        every day. `when`: run only if a condition holds, e.g. {"trip_within_days": 7},
+        {"meeting_today": {"exclude": ["office hours"]}}, {"weekday": ["sat"]}, {"day_of_month": [1]},
+        {"any": [...]}, {"all": [...]}; {} removes it."""
         s = section(slug)
         slug = s["slug"]
         meta = dict(s["meta"])
@@ -157,6 +164,23 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
                 meta[k] = v
         if weekdays is not None:
             meta["weekdays"] = [w.lower()[:3] for w in weekdays] or None
+        if days is not None:
+            from .conditions import parse_days
+
+            try:
+                parse_days(days)
+            except ValueError as e:
+                raise ToolError(str(e)) from e
+            meta["days"] = days or None
+            meta.pop("weekdays", None)
+        if when is not None:
+            from .conditions import validate
+
+            try:
+                validate(when)
+            except (TypeError, ValueError) as e:
+                raise ToolError(str(e)) from e
+            meta["when"] = when or None
         if tools is not None:
             meta["tools"] = tools or None
             meta["servers"] = sorted({t.split(".", 1)[0] for t in tools if "." in t}) or meta.get("servers")
@@ -212,8 +236,9 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
 
     @mcp.tool()
     def set_pages(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Replace the list of pages: [{id, title, model?}] in reading order. Sections on removed pages move to the
-        first page."""
+        """Replace the list of pages: [{id, title, model?, days?, lead_on?}] in reading order. `days` ("weekdays",
+        "weekends" or ["mon", …]) limits when a page is printed; `lead_on` moves it to the front on those days.
+        Sections on removed pages move to the first page."""
         out = store.save_pages(pages)
         h.on_change()
         return out
