@@ -16,10 +16,16 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - `mcp_hub.py`: connects every `mcp_servers` entry (stdio / streamable HTTP / SSE) in its own task; exposes tools as
   OpenAI function tools named `<server>__<tool>`. A server that fails is recorded in `hub.errors`, never fatal.
   Uses MCP Python SDK **2.x** (`streamable_http_client`, `input_schema`, `is_error`, `structured_content`).
-- `generators/`: zero-token sections in plain Python (`weather`, `phantom`, `sports`, `news`, `clippings`). A module defines
+- `generators/`: zero-token sections in plain Python (`weather`, `phantom`, `sports`, `news`, `clippings`, `trip`,
+  `week`, `money_month`, `watch`, `events`, `puzzle` (bundled `words.txt`, `quotes.txt`), `comics`). A module defines
   NAME, DESCRIPTION, DEFAULT_OPTIONS and `async build(ctx) -> list[Card]`; ctx can call MCP tools directly
   (`ctx.tool(...)`), fetch images and keep day-over-day state. User generators go in `<project>/generators/`.
   **Prefer a generator over an AI section whenever the data is structured.**
+- `charts.py`: Pillow line/bar/horizontal-bar charts for e-ink (greyscale JPEG, 600px, no meaning by colour). A
+  generator saves one with `ctx.images.save(data)` (`img/chart-<hash>.jpg`) and puts it on a card's `image`.
+  `ImageStore.from_url(url, crop=False)` keeps tall images whole (comic strips).
+- `recipes.py`: ready-made section definitions with their pages; `kindle-update add-recipes` and the paper MCP's
+  `list_recipes`/`add_recipe` add missing ones (never over an existing slug, or a section with the same `recipe:`).
 - `history.py`: content version control in the store (never `.env`). Items keep virtual paths like the old files
   (`config.yaml`, `sections/45-sports.md`, `sections/pages.yaml`, `sections/itinerary.yaml`); each change set stores
   before/after text and diffs are made with difflib. The web app autosaves and `AutoCommitter` batches everything
@@ -30,7 +36,7 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - Generators declare `OPTIONS_SCHEMA` (field types: text, number, bool, select, tags, list, places, teams, server,
   date) so the UI can render a form; keep it in sync with DEFAULT_OPTIONS when adding options.
 - `paper_mcp.py`: the newspaper's own MCP server (read_paper, list/get/update/create/delete_section, set_pages,
-  run_sections, get_itinerary, update_stay, scan_travel, list_history, restore_version…). Served at `/mcp/` by
+  run_sections, get_itinerary, update_stay, scan_travel, list_history, restore_version, list_recipes, add_recipe…). Served at `/mcp/` by
   `serve` and over stdio by `kindle-update mcp`. The in-app Ask chat (`/api/chat`) uses the same tools in-process,
   so add capabilities there once. Sync tools run in worker threads: use the thread-safe `on_change` hook.
 - `travel.py` + `itinerary.py`: weekly calendar scan → the itinerary document in the store (flights parsed exactly, other trips
@@ -40,7 +46,8 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - `designer.py`: the section designer (one LLM call): drafts/edits a section from a plain request, or suggests ideas,
   using only real tools/generators. Validated before it reaches the UI.
 - `builtin_tools.py`: keyless tools (weather via Open-Meteo, RSS, `web_search` via DuckDuckGo's HTML page cached a
-  day in data/cache/search, `fetch_page` readable text via trafilatura). Server name `builtin`. Keep this tiny:
+  day in data/cache/search, `fetch_page` readable text via trafilatura, `read_editions` past papers as a digest,
+  `get_itinerary` the reviewed stays). Server name `builtin`. Keep this tiny:
   anything needing an account belongs in an MCP server.
 - `agent.py`: plain tool-calling loop over any OpenAI-compatible `chat.completions` endpoint.
 - `editor.py`: `Newsroom` runs one agent per section (in parallel), then a front-page pass
