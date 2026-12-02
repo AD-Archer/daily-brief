@@ -1,0 +1,46 @@
+{% import "_cards.html" as ui with context -%}
+{% set hero_image = ed.hero.image if ed.hero else "" -%}
+{% set pages = ed.pages() -%}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ ed.title }}, {{ date_long }}</title>
+<meta name="author" content="{{ ed.title }}">
+<meta name="description" content="{{ ed.headline | plain }}">
+<meta name="dcterms.created" content="{{ ed.date }}">
+<style>
+{% include "print.css" %}
+</style>
+</head>
+<body class="size-{{ size }}">
+<section class="front-page">
+  {{ ui.masthead(ed, date_long) }}
+  {{ ui.front(ed, h=1) }}
+  {{ ui.glance(ed, h=2) }}
+  {% if pages %}
+  <div class="contents">
+    <h2 class="contents-title">In this edition</h2>
+    <ul class="toc">
+    {% for title, secs in pages %}
+      <li><a href="#page-{{ loop.index }}"><span class="toc-page">{{ title or "The Paper" }}</span></a>
+        <span class="toc-secs">{% for name, cards in secs %}{{ name }}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>
+    {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  {{ ui.notes(ed) }}
+</section>
+
+{% for title, secs in pages %}
+<section class="paper-page" id="page-{{ loop.index }}">
+  <h1 class="page-title">{{ title or "The Paper" }}</h1>
+  <div class="page-body">
+  {% for name, cards in secs %}
+  {{ ui.section_flow(name, cards, title, 2, hero_image) }}
+  {% endfor %}
+  </div>
+</section>
+{% endfor %}
+</body>
+</html>

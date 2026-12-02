@@ -53,6 +53,24 @@ def _process(data: bytes, max_width: int) -> bytes:
     return out.getvalue()
 
 
+def ereader_jpeg(data: bytes, max_bytes: int = 180_000, max_width: int = 1000) -> bytes:
+    """A photo as e-reader-safe JPEG: anything else (PNG, WebP, GIF…) is converted to greyscale JPEG, and an
+    oversized file is shrunk. Kobo, Boox and Kindle conversion all handle baseline JPEG best; photos from
+    ImageStore already are, and pass through untouched."""
+    if data[:3] == b"\xff\xd8\xff" and len(data) <= max_bytes:
+        return data
+    try:
+        with Image.open(BytesIO(data)) as im:
+            width = min(im.width, max_width)
+    except Exception:  # noqa: BLE001 - not an image: leave it to the caller
+        return data
+    out = _process(data, width)
+    while len(out) > max_bytes and width > 320:
+        width = round(width * 0.8)
+        out = _process(data, width)
+    return out
+
+
 class ImageStore:
     """Images land in output/editions/img/ and are referenced from cards as "img/<hash>.jpg"."""
 

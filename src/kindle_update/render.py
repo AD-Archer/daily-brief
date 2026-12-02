@@ -16,7 +16,9 @@ from markupsafe import Markup
 
 from .config import root
 from .cover import make_cover
+from .images import ereader_jpeg
 from .models import Card, Edition
+from .pdf import css_string, write_pdf
 from .store import open_store
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -64,6 +66,7 @@ def _env(owner: str) -> Environment:
     env.filters["slug"] = slug
     env.filters["site"] = site
     env.filters["clock"] = clock
+    env.filters["cssstr"] = css_string
     env.globals["article"] = article
     env.globals["page_groups"] = page_groups
     env.globals["is_long"] = is_long
@@ -178,7 +181,7 @@ def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
     _, out = paths(cfg)
     (out / "editions").mkdir(parents=True, exist_ok=True)
     shutil.copy(TEMPLATES / "style.css", out / "style.css")
-    ctx = {"ed": ed, "date_long": _date_long(ed)}
+    ctx = {"ed": ed, "date_long": _date_long(ed), "lang": language(cfg)}
 
     html_path = out / "editions" / f"{ed.date}.html"
     html_path.write_text(env.get_template("edition.html").render(**ctx))
@@ -187,20 +190,41 @@ def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
     (out / "editions" / f"{ed.date}.kindle.html").write_text(env.get_template("kindle_preview.html").render(
         **ctx, epub_css=Markup((TEMPLATES / "epub.css").read_text())))
 
+    # The cover doubles as the OPDS thumbnail, so KOReader shows it in the catalog before downloading.
+    hero = ed.hero
+    hero_path = out / "editions" / hero.image if hero else None
+    cover = make_cover(ed.title, ctx["date_long"], ed.headline, hero_path,
+                       pages=[t for t, _ in ed.pages() if t], dek=ed.dek)
+    (out / "editions" / f"{ed.date}.cover.jpg").write_bytes(cover)
+
     epub_path = out / "editions" / f"{ed.date}.epub"
-    _write_epub(env, ed, ctx, epub_path)
+    _write_epub(env, ed, ctx, epub_path, cover, ctx["lang"])
+
+    result = {"html": html_path, "epub": epub_path}
+    pdf_path = write_pdf(cfg, env, ed, ctx, out / "editions" / f"{ed.date}.pdf")
+    if pdf_path:
+        result["pdf"] = pdf_path
 
     render_indexes(cfg)
-    return {"html": html_path, "epub": epub_path}
+    return result
 
 
-def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path) -> None:
+def language(cfg: dict[str, Any]) -> str:
+    return str((cfg.get("paper") or {}).get("language") or "en")
+
+
+def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path, cover: bytes,
+                lang: str = "en") -> None:
+    """EPUB 3 with an EPUB 2 NCX and guide, so Kindle (via Send to Kindle), Kobo, Boox and KOReader all find
+    the cover, the table of contents and where reading starts."""
     book = epub.EpubBook()
     book.set_identifier(f"kindle-update-{ed.date}")
     book.set_title(f"{ed.title}: {ctx['date_long']}")
-    book.set_language("en")
+    book.set_language(lang)
     book.add_author(ed.title)
-    book.add_metadata("DC", "description", f"{ed.headline}. {ed.dek}".strip())
+    book.add_metadata("DC", "publisher", ed.title)
+    book.add_metadata("DC", "date", ed.date)
+    book.add_metadata("DC", "description", f"{plain(ed.headline)}. {plain(ed.dek)}" if ed.dek else plain(ed.headline))
     css = epub.EpubItem(uid="css", file_name="style/epub.css", media_type="text/css",
                         content=(TEMPLATES / "epub.css").read_text())
     book.add_item(css)
@@ -209,19 +233,19 @@ def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path) 
     images = list(dict.fromkeys(c.image for c in ed.cards if c.image and (img_dir / c.image).exists()))
     for i, rel in enumerate(images):
         book.add_item(epub.EpubImage(uid=f"img{i}", file_name=rel, media_type="image/jpeg",
-                                     content=(img_dir / rel).read_bytes()))
-    hero = ed.hero
-    book.set_cover("cover.jpg", make_cover(ed.title, ctx["date_long"], ed.headline,
-                                           img_dir / hero.image if hero else None), create_page=False)
+                                     content=ereader_jpeg((img_dir / rel).read_bytes())))
+    # A cover page outside the reading order (linear="no"): Kobo and Boox use it in the library, and the
+    # book still opens on the front page.
+    book.set_cover("cover.jpg", cover, create_page=True)
 
-    front = epub.EpubHtml(title="Front Page", file_name="front.xhtml", lang="en")
+    front = epub.EpubHtml(title="Front Page", file_name="front.xhtml", lang=lang)
     front.content = env.get_template("epub_front.html").render(**ctx)
     front.add_item(css)
     chapters = [front]
     toc: list[Any] = [front]
     for i, (title, secs) in enumerate(ed.pages(), start=1):
         fname = page_file(title, i)
-        ch = epub.EpubHtml(title=title or "The Paper", file_name=fname, lang="en")
+        ch = epub.EpubHtml(title=title or "The Paper", file_name=fname, lang=lang)
         ch.content = env.get_template("epub_section.html").render(**ctx, title=title, secs=secs, page_no=i + 1)
         ch.add_item(css)
         chapters.append(ch)
@@ -232,7 +256,9 @@ def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path) 
     book.toc = toc
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-    book.spine = chapters  # open straight onto the front page
+    book.guide = [{"type": "cover", "href": "cover.xhtml", "title": "Cover"},
+                  {"type": "text", "href": "front.xhtml", "title": "Front Page"}]
+    book.spine = [("cover", "no"), *chapters]  # open straight onto the front page
     epub.write_epub(str(path), book)
 
 

@@ -1,0 +1,108 @@
+/* The printable edition (PDF: letter or A5, for paper or a reMarkable). Rendered by WeasyPrint.
+   Same voice as the web and e-reader editions: Literata (bundled), ink on white, greyscale only.
+   Letter sets each newspaper page in two columns (a comfortable measure on a wide sheet); A5 in one.
+   Short cards never break across a page or column; full articles flow. */
+
+@font-face { font-family: "Literata"; src: url("{{ fonts }}/Literata-Regular.ttf"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "Literata"; src: url("{{ fonts }}/Literata-Italic.ttf"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "Literata"; src: url("{{ fonts }}/Literata-SemiBold.ttf"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "Literata"; src: url("{{ fonts }}/Literata-Bold.ttf"); font-weight: 700; font-style: normal; }
+@font-face { font-family: "Literata"; src: url("{{ fonts }}/Literata-BoldItalic.ttf"); font-weight: 700; font-style: italic; }
+@font-face { font-family: "Literata Display"; src: url("{{ fonts }}/LiterataDisplay-Bold.ttf"); font-weight: 700; font-style: normal; }
+@font-face { font-family: "Literata Display"; src: url("{{ fonts }}/LiterataDisplay-Italic.ttf"); font-weight: 400; font-style: italic; }
+
+@page {
+  size: {{ "A5" if size == "a5" else "letter" }};
+  margin: {{ "15mm 13mm 16mm" if size == "a5" else "0.7in 0.7in 0.75in" }};
+  @top-left { content: {{ ed.title | cssstr }}; font: 600 7.5pt "Literata", serif; color: #444; vertical-align: bottom; padding-bottom: 6pt; }
+  @top-right { content: {{ date_long | cssstr }}; font: italic 400 7.5pt "Literata", serif; color: #444; vertical-align: bottom; padding-bottom: 6pt; }
+  @bottom-center { content: counter(page) " of " counter(pages); font: 400 7.5pt "Literata", serif; color: #444; vertical-align: top; padding-top: 8pt; }
+}
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+
+html { font-family: "Literata", Georgia, serif; font-size: {{ "9pt" if size == "a5" else "9.75pt" }}; line-height: 1.42; color: #000; background: #fff;
+  font-variant-numeric: oldstyle-nums proportional-nums; hyphens: auto; }
+body { margin: 0; orphans: 3; widows: 3; }
+p { margin: 0 0 .5em; }
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, h4, h5 { break-after: avoid; hyphens: manual; text-wrap: balance; bookmark-level: none; }
+
+/* ---------- front page ---------- */
+.masthead { text-align: center; margin: 0 0 14pt; }
+.nameplate { margin: 0; font: 700 {{ "30pt" if size == "a5" else "40pt" }}/1 "Literata Display", "Literata", serif; letter-spacing: -.02em;
+  border-top: 4pt solid #000; padding-top: 8pt; }
+.dateline { margin: 8pt 0 0; padding: 3pt 0 4pt; border-top: .75pt solid #000; border-bottom: 2.25pt double #000;
+  font-size: .9em; font-style: italic; font-variant-numeric: lining-nums; }
+.dateline span + span::before { content: "\2003"; }
+.headline { margin: 0 0 6pt; font: 700 {{ "20pt" if size == "a5" else "26pt" }}/1.08 "Literata Display", "Literata", serif; letter-spacing: -.01em;
+  bookmark-level: 1; bookmark-label: "Front page"; }
+.dek { margin: 0 0 10pt; font-size: 1.12em; font-style: italic; color: #222; }
+.hero { margin: 0 0 12pt; }
+.hero .photo { margin: 0; text-align: left; }
+.hero img { width: 100%; max-height: {{ "2.3in" if size == "a5" else "3in" }}; object-fit: cover; }
+
+.glance { border-top: 2pt solid #000; border-bottom: .75pt solid #000; padding: 6pt 0 7pt; margin: 0 0 12pt; }
+.glance li { break-inside: avoid; }
+.glance-title { margin: 0 0 4pt; font-size: 1.3em; font-weight: 700; }
+.glance .body p { margin: 0 0 .35em; }
+.glance .items { margin: 0; padding-left: 1.1em; }
+.glance li { margin: 0 0 .25em; }
+{% if size != "a5" %}.glance .items, .toc { columns: 2; column-gap: .3in; }{% endif %}
+
+.toc li { break-inside: avoid; }
+.contents-title { margin: 0 0 4pt; font-size: 1.05em; font-weight: 700; }
+.toc { list-style: none; margin: 0; padding: 0; border-top: .75pt solid #000; }
+.toc li { padding: 3pt 0; border-bottom: .5pt solid #bbb; }
+.toc-page { font-weight: 600; }
+.toc a::after { content: leader(" ") target-counter(attr(href url), page); font-variant-numeric: lining-nums; float: right; }
+.toc-secs { display: block; font-size: .88em; color: #333; }
+
+.notes { margin: 12pt 0 0; padding: 5pt 7pt; border: .5pt solid #777; font-size: .85em; break-inside: avoid; }
+.notes-title { margin: 0 0 2pt; font-weight: 700; }
+.notes ul { margin: 0; padding-left: 1.1em; }
+
+/* ---------- a newspaper page ---------- */
+.paper-page { break-before: page; }
+.page-title { margin: 0 0 10pt; padding-top: 4pt; border-top: 4pt solid #000;
+  font: 700 {{ "18pt" if size == "a5" else "22pt" }}/1.1 "Literata Display", "Literata", serif; letter-spacing: -.01em;
+  bookmark-level: 1; }
+{% if size != "a5" %}.page-body { columns: 2; column-gap: .3in; column-rule: .5pt solid #bbb; column-fill: auto; }{% endif %}
+.section { margin: 0 0 12pt; }
+.section-head { margin: 0 0 6pt; padding-top: 3pt; border-top: 1.25pt solid #000; font-size: 1.05em; font-weight: 700;
+  letter-spacing: .01em; bookmark-level: 2; }
+
+.card { margin: 0 0 8pt; padding: 0 0 7pt; border-bottom: .5pt solid #aaa; }
+.card:not(.long) { break-inside: avoid; }
+.section > .card:last-child { border-bottom: 0; padding-bottom: 0; }
+/* Type scale: body 1, brief titles 1.15, card titles 1.3, stats 1.45, full articles 1.75, page titles 22pt.
+   Section heads stay small (1.05) on purpose: in a newspaper they are labelled rules, set apart by weight
+   and the rule above them rather than by size. */
+.card-title { margin: 0 0 3pt; font-size: 1.3em; line-height: 1.18; font-weight: 700; }
+.card.stat .card-title { font-size: 1.45em; }
+.card.brief .card-title { font-size: 1.15em; font-weight: 600; }
+.card.long .card-title { font: 700 1.75em/1.12 "Literata Display", "Literata", serif; }
+.card .items { margin: .3em 0 0; padding-left: 1.1em; }
+.card li { margin: 0 0 .2em; }
+.source { margin: 3pt 0 0; font-size: .82em; color: #444; }
+
+.mark { font-size: .62em; font-weight: 400; letter-spacing: .03em; border: .6pt solid #000; padding: 0 .3em;
+  margin-right: .35em; white-space: nowrap; position: relative; top: -.15em; }
+.card.is-same .card-title { font-weight: 400; }
+.unchanged { margin: 0 0 6pt; font-size: .88em; break-inside: avoid; }
+.unchanged-title { margin: 0 0 2pt; font-weight: 700; }
+.unchanged-list { margin: 0; padding-left: 1.1em; }
+.unchanged-list li { margin: 0 0 .15em; }
+
+/* Photos at print resolution: never more than a third of a page tall. */
+.photo { margin: 3pt 0 6pt; break-inside: avoid; }
+.photo img { display: block; max-width: 100%; max-height: {{ "2.4in" if size == "a5" else "2.6in" }}; width: auto; height: auto; }
+.caption { margin: 2pt 0 0; font-size: .78em; font-style: italic; color: #333; }
+
+.table { margin: 3pt 0 5pt; }
+table { width: 100%; border-collapse: collapse; font-size: .86em; font-variant-numeric: lining-nums tabular-nums; break-inside: avoid; }
+th, td { text-align: left; padding: 1.5pt 4pt 1.5pt 0; border-bottom: .5pt solid #aaa; vertical-align: top; }
+th { border-bottom: 1pt solid #000; font-weight: 600; }
+code { font-size: .9em; }

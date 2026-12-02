@@ -13,7 +13,7 @@
     `title=False` prints only the card's content (an unchanged card opened from its folded list). #}
 {% macro card(c, h=4, hide_image=False, ereader=False, mark="", title=True) -%}
 {%- set has_photo = c.image and not hide_image -%}
-<div class="card {{ c.kind }} p{{ c.priority }}{% if has_photo %} has-photo{% endif %}{% if c.status %} is-{{ c.status }}{% endif %}">
+<div class="card {{ c.kind }} p{{ c.priority }}{% if has_photo %} has-photo{% endif %}{% if is_long(c) %} long{% endif %}{% if c.status %} is-{{ c.status }}{% endif %}">
   {%- if title %}
   <h{{ h }} class="card-title">
     {%- if mark %}<span class="mark">{{ mark }}</span> {% endif -%}
