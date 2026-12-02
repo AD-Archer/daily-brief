@@ -68,6 +68,8 @@ def _env(owner: str) -> Environment:
     env.globals["page_groups"] = page_groups
     env.globals["is_long"] = is_long
     env.globals["page_file"] = page_file
+    env.globals["section_view"] = section_view
+    env.globals["mark_of"] = mark_of
     env.globals["owner"] = owner
     return env
 
@@ -79,12 +81,35 @@ def is_long(c: Card) -> bool:
     return len(c.body) >= LONG_READ
 
 
+MARKS = {"new": "New", "updated": "Updated", "same": "Unchanged"}
+
+
+def section_view(cards: list[Card]) -> dict[str, Any]:
+    """How a section prints given each card's changed-since-yesterday status (markers.py).
+
+    - Cards unchanged since yesterday fold into a short "Unchanged since yesterday" list, except must-see
+      ones (priority 1), which stay in full with an "Unchanged" mark: a past-due bill still matters.
+    - "Updated" is always marked. "New" only where the section also has cards seen before; when every
+      card is new the marks would say nothing (and the first edition has no statuses at all).
+    """
+    shown = [c for c in cards if not (c.status == "same" and c.priority > 1)]
+    folded = [c for c in cards if c.status == "same" and c.priority > 1]
+    seen_before = any(c.status in ("same", "updated") for c in cards)
+    marks = {id(c): MARKS[c.status] for c in shown
+             if c.status in ("updated", "same") or (c.status == "new" and seen_before)}
+    return {"cards": shown, "folded": folded, "marks": marks}
+
+
+def mark_of(view: dict[str, Any], c: Card) -> str:
+    return view["marks"].get(id(c), "")
+
+
 def page_groups(secs: list[tuple[str, list[Card]]]) -> list[tuple[str, list[tuple[str, list[Card]]]]]:
     """Split a page's sections for the web layout: runs of short sections flow in columns ("columns"),
     a section carrying a full article gets its own row ("desk": the article beside its briefs)."""
     out: list[tuple[str, list[tuple[str, list[Card]]]]] = []
     for name, cards in secs:
-        kind = "desk" if any(is_long(c) for c in cards) else "columns"
+        kind = "desk" if any(is_long(c) for c in section_view(cards)["cards"]) else "columns"
         if kind == "columns" and out and out[-1][0] == "columns":
             out[-1][1].append((name, cards))
         else:
