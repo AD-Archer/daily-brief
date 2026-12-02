@@ -135,9 +135,15 @@ html:root[data-mantine-color-scheme] {
 
 /* Top navigation: plain words; the current place is underlined in slate along the header's rule. */
 .topnav-wrap { align-self: stretch; }
+/* The header holds the nav from 64em; below that it moves behind the burger. Build is icon-only below 72em. */
+@media (max-width: 63.99em) { .topnav-wrap { display: none !important; } .wordmark { border-right: 0; } }
+@media (min-width: 64em) { .narrow-only { display: none !important; } }
+@media (max-width: 71.99em) { .build-full { display: none !important; } }
+@media (min-width: 72em) { .build-icon { display: none !important; } }
+@media (max-width: 79.99em) { .roomy-only { display: none !important; } }
 .topnav { display: flex; height: 100%; min-width: 0; }
 .topnav a {
-  display: flex; align-items: center; padding: 2px 11px 0; border-bottom: 2px solid transparent;
+  display: flex; align-items: center; padding: 2px 9px 0; border-bottom: 2px solid transparent;
   color: var(--pencil); text-decoration: none; font-weight: 500; font-size: 0.9rem; white-space: nowrap;
   transition: color 150ms var(--ease), border-color 150ms var(--ease);
 }

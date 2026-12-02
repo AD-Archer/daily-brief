@@ -236,7 +236,7 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
     <>
       {/* ---------------- folio: the paper's pages and sections, in reading order ---------------- */}
       <AppShell.Navbar className="shell-side">
-        <AppShell.Section hiddenFrom="lg" style={{ borderBottom: "1px solid var(--line)" }}>
+        <AppShell.Section className="narrow-only" style={{ borderBottom: "1px solid var(--line)" }}>
           {navTop}
         </AppShell.Section>
         <AppShell.Section className="folio-tools">
@@ -709,7 +709,7 @@ function DesignerModal({ mode, form, onClose, onDraft, onAddMany }: {
             </Text>
             <Textarea autosize minRows={3} autoFocus value={request} placeholder={examples[0]} onChange={(e) => setRequest(e.currentTarget.value)}
                       onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && request.trim() && (kind === "many" ? draftMany({ request, count }) : draftOne(request))} />
-            <Group gap={6}>{examples.map((x) => <Button key={x} size="compact-sm" variant="default" fw={400} onClick={() => setRequest(x)}>{x}</Button>)}</Group>
+            <Group gap={6}>{examples.map((x) => <Button key={x} size="compact-sm" variant="default" fw={400} h="auto" py={4} maw="100%" styles={{ label: { whiteSpace: "normal", textAlign: "left" } }} onClick={() => setRequest(x)}>{x}</Button>)}</Group>
             <Group align="flex-end">
               {kind === "many" && !edit && (
                 <NumberInput label="How many" min={2} max={8} w={110} value={count} onChange={setCount} />

@@ -69,6 +69,8 @@ export const theme = createTheme({
     Notification: { defaultProps: { radius: "md" } },
     Accordion: { defaultProps: { radius: "sm" } },
     Switch: { defaultProps: { radius: "xs" } },
+    Pill: { defaultProps: { radius: "xs" } },
+    Chip: { defaultProps: { radius: "sm" } },
   },
 });
 
