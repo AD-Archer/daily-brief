@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import shutil
 from datetime import datetime
@@ -18,6 +17,7 @@ from markupsafe import Markup
 from .config import root
 from .cover import make_cover
 from .models import Edition
+from .store import open_store
 
 TEMPLATES = Path(__file__).parent / "templates"
 
@@ -49,21 +49,18 @@ def paths(cfg: dict[str, Any]) -> tuple[Path, Path]:
     return r / "data" / "editions", r / "output"
 
 
-def save_edition(cfg: dict[str, Any], ed: Edition) -> Path:
-    data_dir, _ = paths(cfg)
-    data_dir.mkdir(parents=True, exist_ok=True)
-    p = data_dir / f"{ed.date}.json"
-    p.write_text(json.dumps(ed.to_dict(), indent=2, ensure_ascii=False))
-    return p
+def save_edition(cfg: dict[str, Any], ed: Edition) -> str:
+    """Save an edition in the store; returns its date."""
+    open_store(root(cfg)).save_edition(ed.to_dict())
+    return ed.date
 
 
 def load_edition(cfg: dict[str, Any], date: str | None = None) -> Edition:
-    data_dir, _ = paths(cfg)
-    files = sorted(data_dir.glob("*.json"))
-    if not files:
-        raise SystemExit("No editions built yet.")
-    p = data_dir / f"{date}.json" if date else files[-1]
-    return Edition.from_dict(json.loads(p.read_text()))
+    store = open_store(root(cfg))
+    data = store.get_edition(date)
+    if data is None:
+        raise SystemExit(f"No edition for {date}." if date and store.edition_dates() else "No editions built yet.")
+    return Edition.from_dict(data)
 
 
 def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
@@ -131,15 +128,15 @@ def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path) 
 
 
 def render_indexes(cfg: dict[str, Any]) -> None:
-    """Rebuild index.html, feed.xml and opds.xml from saved editions."""
+    """Rebuild index.html, feed.xml and opds.xml from the saved editions."""
     paper = cfg.get("paper") or {}
     env = _env(paper.get("owner", ""))
-    data_dir, out = paths(cfg)
+    _, out = paths(cfg)
     base = (paper.get("base_url") or "").rstrip("/")
     keep = int(paper.get("keep_editions", 30))
     editions = []
-    for p in sorted(data_dir.glob("*.json"), reverse=True)[:keep]:
-        ed = Edition.from_dict(json.loads(p.read_text()))
+    for data in open_store(root(cfg)).list_editions(keep):
+        ed = Edition.from_dict(data)
         try:
             gen = datetime.fromisoformat(ed.generated_at)
         except ValueError:

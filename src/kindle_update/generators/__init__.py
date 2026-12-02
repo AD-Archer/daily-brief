@@ -15,35 +15,34 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
-import json
 import pkgutil
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 import httpx
 
 from ..images import ImageStore
 from ..mcp_hub import MCPHub
 
+if TYPE_CHECKING:
+    from ..store import Store
+
 
 class GeneratorState:
-    """A small JSON file per section in data/state/, for day-over-day comparisons."""
+    """A small JSON blob per section in the store's state table, for day-over-day comparisons."""
 
-    def __init__(self, path: Path):
-        self.path = path
+    def __init__(self, store: "Store", key: str):
+        self.store = store
+        self.key = key
 
     def load(self) -> dict[str, Any]:
-        try:
-            return json.loads(self.path.read_text())
-        except (FileNotFoundError, json.JSONDecodeError):
-            return {}
+        return self.store.get_state(self.key)
 
     def save(self, data: dict[str, Any]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+        self.store.set_state(self.key, data)
 
 
 @dataclass

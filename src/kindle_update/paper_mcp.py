@@ -19,7 +19,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from . import itinerary
 from .config import load_config
-from .editor import load_pages, load_sections
+from .editor import load_pages
 from .generators import available_generators
 from .history import ContentHistory
 from .models import Edition
@@ -65,7 +65,8 @@ def _edition_markdown(ed: Edition, max_body: int = 600) -> str:
 def build_paper_mcp(h: PaperHooks) -> MCPServer:
     root = h.config_path.parent
     store = SettingsStore(root, h.config_path)
-    history = ContentHistory(root)
+    db = store.db
+    history = ContentHistory(db)
     mcp = MCPServer("daily-brief", instructions=INSTRUCTIONS)
 
     def section(slug: str) -> dict[str, Any]:
@@ -84,14 +85,13 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
     @mcp.tool()
     def read_paper(date: str | None = None) -> str:
         """Read an edition of the paper as Markdown (latest if no date, else YYYY-MM-DD)."""
-        data_dir = root / "data" / "editions"
-        files = sorted(data_dir.glob("*.json"))
-        if not files:
+        dates = db.edition_dates()
+        if not dates:
             return "No edition has been built yet. Use run_sections()."
-        p = data_dir / f"{date}.json" if date else files[-1]
-        if not p.exists():
-            return f"No edition for {date}. Available: {', '.join(f.stem for f in files[-10:])}"
-        return _edition_markdown(Edition.from_dict(json.loads(p.read_text())))
+        data = db.get_edition(date)
+        if data is None:
+            return f"No edition for {date}. Available: {', '.join(dates[-10:])}"
+        return _edition_markdown(Edition.from_dict(data))
 
     @mcp.tool()
     def list_sections() -> list[dict[str, Any]]:
@@ -109,7 +109,7 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
     @mcp.tool()
     def list_pages() -> list[dict[str, Any]]:
         """The paper's pages in reading order (id, title, optional model)."""
-        return load_pages(root / "sections")
+        return load_pages(db)
 
     @mcp.tool()
     def list_generators() -> list[dict[str, Any]]:
@@ -160,8 +160,8 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
         if tools is not None:
             meta["tools"] = tools or None
             meta["servers"] = sorted({t.split(".", 1)[0] for t in tools if "." in t}) or meta.get("servers")
-        if page is not None and page not in {p["id"] for p in load_pages(root / "sections")}:
-            raise ToolError(f"No page '{page}'. Pages: " + ", ".join(p["id"] for p in load_pages(root / "sections")))
+        if page is not None and page not in {p["id"] for p in load_pages(db)}:
+            raise ToolError(f"No page '{page}'. Pages: " + ", ".join(p["id"] for p in load_pages(db)))
         store.save_section(slug, {k: v for k, v in meta.items() if v not in (None, "")},
                            s["prompt"] if prompt is None else prompt, None, None,
                            s["options"] if options is None else options)
@@ -260,13 +260,13 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
 
     @mcp.tool()
     async def list_history(path: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
-        """Recent versions of the paper's content (optionally one file, e.g. "sections/45-sports.md")."""
+        """Recent versions of the paper's content (optionally one item, e.g. "sections/45-sports.md")."""
         return [{k: c[k] for k in ("commit", "date", "subject", "files")}
                 for c in (await asyncio.to_thread(history.log, path, limit))]
 
     @mcp.tool()
     async def restore_version(commit: str, path: str) -> str:
-        """Put one file (e.g. "sections/45-sports.md" or "config.yaml") back as it was at a commit."""
+        """Put one item (e.g. "sections/45-sports.md" or "config.yaml") back as it was at a commit."""
         await asyncio.to_thread(history.restore, commit, path)
         h.on_change()
         return f"Restored {path} to {commit[:7]}."

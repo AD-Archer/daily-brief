@@ -12,6 +12,7 @@ import json
 import mimetypes
 import os
 import secrets
+import tempfile
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -23,7 +24,7 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -42,6 +43,8 @@ from .mcp_hub import MCPHub
 from .pipeline import build_edition, send_latest
 from .render import paths
 from .settings import SettingsStore
+from .store import StaleWrite
+from .backup import export_zip
 
 DIST = Path(__file__).parent / "webui" / "dist"
 mimetypes.add_type("application/epub+zip", ".epub")
@@ -84,16 +87,17 @@ def create_app(config_path: str | Path = "config.yaml") -> Starlette:
     config_path = Path(config_path).resolve()
     root = config_path.parent
     store = SettingsStore(root, config_path)
+    db = store.db
     job = BuildJob()
     cfg0 = load_config(config_path)
-    data_dir, out_dir = paths(cfg0)
+    _, out_dir = paths(cfg0)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     def cfg() -> dict[str, Any]:
         return load_config(config_path)
 
     # --- version history: every content change is committed (batched), messages by the utility model ---------
-    history = ContentHistory(root)
+    history = ContentHistory(db)
 
     async def write_commit_message(prompt: str) -> str:
         c = cfg()
@@ -138,8 +142,6 @@ def create_app(config_path: str | Path = "config.yaml") -> Starlette:
     paper_http = paper.streamable_http_app(streamable_http_path="/", transport_security=http_security())
 
     # --- scheduler: daily build, weekly travel scan (times in the paper's timezone) --------------------
-    sched_path = root / "data" / "state" / "scheduler.json"
-
     def last_due(spec: str, now: datetime) -> datetime | None:
         """Most recent time `spec` ("06:30" daily, or "sun 18:00" weekly) was due, at or before now."""
         parts = (spec or "").lower().split()
@@ -166,17 +168,13 @@ def create_app(config_path: str | Path = "config.yaml") -> Starlette:
                 c = cfg()
                 sch = c.get("schedule") or {}
                 now = datetime.now(ZoneInfo((c.get("paper") or {}).get("timezone", "UTC")))
-                try:
-                    state = json.loads(sched_path.read_text())
-                except (FileNotFoundError, json.JSONDecodeError):
-                    state = {}
+                state = db.get_state("scheduler")
                 for name in ("build", "travel_scan"):
                     due = last_due(str(sch.get(name) or ""), now)
                     if not due or state.get(name, "") >= due.isoformat() or now - due > timedelta(hours=3):
                         continue
                     state[name] = due.isoformat()
-                    sched_path.parent.mkdir(parents=True, exist_ok=True)
-                    sched_path.write_text(json.dumps(state))
+                    db.set_state("scheduler", state)
                     if name == "build" and not job.running:
                         send = bool(((c.get("delivery") or {}).get("kindle") or {}).get("enabled"))
                         job.start(config_path, None, send)
@@ -212,10 +210,11 @@ def create_app(config_path: str | Path = "config.yaml") -> Starlette:
 
     async def put_settings(request: Request) -> JSONResponse:
         b = await body(request)
-        if b.get("config") is not None and b.get("version") and b["version"] != store.version():
-            return JSONResponse({"error": "config.yaml was changed on disk after this page loaded. "
+        try:
+            store.write(b.get("config"), b.get("env"), str(b["version"]) if b.get("version") else None)
+        except StaleWrite:
+            return JSONResponse({"error": "The settings were changed elsewhere after this page loaded. "
                                           "Reload to get the latest, then redo your change."}, status_code=409)
-        store.write(b.get("config"), b.get("env"))
         committer.touch()
         data = store.read()
         data["roles"] = ROLES
@@ -316,7 +315,7 @@ def create_app(config_path: str | Path = "config.yaml") -> Starlette:
         try:
             store.save_section(request.path_params["slug"], b.get("meta") or {}, b.get("prompt") or "",
                                b.get("rename_from"), b.get("options_yaml"), b.get("options"))
-            load_sections(root / "sections")  # validate it parses
+            load_sections(db)  # validate it parses
         except Exception as e:  # noqa: BLE001
             return JSONResponse({"error": str(e)}, status_code=400)
         committer.touch()
@@ -335,7 +334,7 @@ def create_app(config_path: str | Path = "config.yaml") -> Starlette:
         ]})
 
     async def get_paper_pages(_: Request) -> JSONResponse:
-        return JSONResponse({"pages": load_pages(root / "sections")})
+        return JSONResponse({"pages": load_pages(db)})
 
     async def put_paper_pages(request: Request) -> JSONResponse:
         try:
@@ -472,7 +471,7 @@ version history.
     async def designer(kind: str, request: Request) -> JSONResponse:
         b = await body(request)
         try:
-            d = Designer(cfg(), await load_catalog(), available_generators(root), load_pages(root / "sections"),
+            d = Designer(cfg(), await load_catalog(), available_generators(root), load_pages(db),
                          store.list_sections())
             if kind == "suggest":
                 return JSONResponse({"ideas": await d.suggest()})
@@ -501,8 +500,7 @@ version history.
 
     async def get_editions(_: Request) -> JSONResponse:
         eds = []
-        for p in sorted(data_dir.glob("*.json"), reverse=True):
-            d = json.loads(p.read_text())
+        for d in await asyncio.to_thread(db.list_editions):
             eds.append({"date": d["date"], "headline": d.get("headline"), "dek": d.get("dek"),
                         "generated_at": d.get("generated_at"), "cards": len(d.get("cards", [])),
                         "notes": d.get("notes", [])})
@@ -525,6 +523,18 @@ version history.
             return JSONResponse({"ok": True, "date": date})
         except BaseException as e:  # noqa: BLE001
             return JSONResponse({"ok": False, "error": str(e)})
+
+    # --- backup ----------------------------------------------------------------------
+
+    async def get_export(_: Request) -> Response:
+        """Everything as plain files in a zip (same layout `kindle-update import-files` reads)."""
+        name = f"paper-export-{datetime.now():%Y-%m-%d-%H%M%S}"
+        with tempfile.TemporaryDirectory() as tmp:
+            await committer.flush()
+            path = await asyncio.to_thread(export_zip, db, Path(tmp) / name)
+            data = path.read_bytes()
+        return Response(data, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.zip"'})
 
     # --- app --------------------------------------------------------------------------
 
@@ -563,6 +573,7 @@ version history.
         Route("/build", get_build, methods=["GET"]),
         Route("/build", post_build, methods=["POST"]),
         Route("/send", post_send, methods=["POST"]),
+        Route("/export", get_export, methods=["GET"]),
     ]
     ui = Mount("/settings", StaticFiles(directory=DIST, html=True)) if DIST.exists() else Route("/settings/{p:path}", no_ui)
     routes = [
