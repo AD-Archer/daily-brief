@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "src/kindle_update/templates/edition.html"
+        ],
+        "createdAt": "2026-12-02T08:02:19.273Z",
+        "reason": "lead (assistant) decided: detector scans the raw template without its ../style.css and sees 16px everywhere; the rendered edition at /editions/DATE.html passes the detector (verified by the paper-reading work)"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "src/kindle_update/templates/print.html"
+        ],
+        "createdAt": "2026-12-02T08:07:35.884Z",
+        "reason": "lead (assistant) decided: print CSS is pulled in by a Jinja include the detector can't resolve; print.css sets body 9.75pt, card titles 1.3em, page titles 22pt, headline 26pt"
+      }
+    ]
+  }
+}
