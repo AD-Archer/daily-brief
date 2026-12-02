@@ -22,6 +22,8 @@ PAGES: dict[str, dict[str, Any]] = {
 
 NO_INVENTION = ("Use only what the tools return. If a fact is not in a tool result, leave it out rather than "
                 "guessing.")
+LOCAL_TIMES = ("Calendar times ending in Z are UTC: convert every time to the reader's timezone and write it like "
+               "7:30 PM, never as UTC or 24-hour time.")
 
 RECIPES: list[dict[str, Any]] = [
     {
@@ -78,7 +80,7 @@ RECIPES: list[dict[str, Any]] = [
                                  "Leave out office hours, focus blocks, flights, all-day events, declined events "
                                  "and anything that has already ended. Never print meeting links, dial-in numbers "
                                  "or passcodes. If there is no real meeting left today, return no cards. "
-                                 + NO_INVENTION},
+                                 + LOCAL_TIMES + " " + NO_INVENTION},
         "prompt": "Prepare me for today's meetings.\n\n"
                   "1. List my calendars (caldav_list-calendars), skipping \"NBA\" and \"Sure Bills\", and read "
                   "today's events from each (caldav_list-events, start and end covering today in my timezone). "
@@ -153,7 +155,7 @@ RECIPES: list[dict[str, Any]] = [
                                  "not been resolved by the latest one. Then \"Next week\": the meetings, deadlines, "
                                  "games and travel ahead, by day. A fourth card only if one number moved a lot over "
                                  "the week (the Phantom queue, money, a team's record): one line on it. Write as a "
-                                 "calm Sunday read, not a to-do list. " + NO_INVENTION},
+                                 "calm Sunday read, not a to-do list. " + LOCAL_TIMES + " " + NO_INVENTION},
         "prompt": "Look back over this week's papers with read_editions (the last 7 days) and ahead at next week. "
                   "For next week, read my calendars (caldav_list-calendars, skipping \"NBA\" and \"Sure Bills\", "
                   "then caldav_list-events from tomorrow to eight days out) and the travel itinerary "
