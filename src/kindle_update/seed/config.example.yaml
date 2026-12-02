@@ -1,10 +1,11 @@
-# kindle-update configuration. Copy to config.yaml.
+# kindle-update settings. A fresh paper starts from this file; afterwards edit them in the settings UI
+# (they live in data/paper.db).
 # Any value can reference an env var as ${NAME} or ${NAME:-default}; secrets live in .env.
 
 paper:
   title: "The Daily Brief"
-  owner: "Antonio"
-  timezone: "America/New_York"
+  owner: "the reader"
+  timezone: "UTC"
   # Public URL of your server, used for absolute links in the OPDS/RSS feeds.
   base_url: "http://localhost:8080"
   keep_editions: 30          # how many past editions the feeds list
@@ -18,8 +19,7 @@ llm:
   concurrency: 3             # sections researched in parallel
   # Standing instructions given to every section's agent.
   instructions: |
-    I work at Hack Club. Prioritise things that block other people (reviews, replies),
-    then deadlines, then everything else. Be direct and brief. Ignore newsletters and promos.
+    Prioritise things that need action, then deadlines, then everything else. Be direct and brief.
 
 # MCP servers the agents may use. Sections pick which ones they get by name.
 # A server that fails to connect is skipped (and noted in the paper), never fatal.
@@ -33,30 +33,18 @@ llm:
 #   exclude: [c]        hide these tools
 #   enabled: false
 mcp_servers:
-  homeserver:
-    url: ${HOMESERVER_MCP_URL:-http://homeserver.local:8793/}
-    headers:
-      Authorization: "Bearer ${HOMESERVER_MCP_TOKEN}"
-    # Never let the newspaper trigger actions, even through a "readonly" token.
-    exclude:
-      - soulseek_slskd_search
-      - soulseek_slskd_cancel_search
-      - soulseek_slskd_enqueue_download
-      - soulseek_slskd_cancel_download
-      - soulseek_slskd_clear_completed_downloads
-      - arr_get_releases      # runs a live indexer search
-
   github:
     url: https://api.githubcopilot.com/mcp/readonly
     headers:
       Authorization: "Bearer ${GITHUB_TOKEN}"   # falls back to `gh auth token`
     tools: [get_me, search_pull_requests, search_issues, search_commits, pull_request_read]
+    enabled: false
 
   # Example stdio server:
-  # gmail:
+  # calendar:
   #   command: npx
-  #   args: ["-y", "@some/gmail-mcp"]
-  #   env: { GMAIL_TOKEN: "${GMAIL_TOKEN}" }
+  #   args: ["-y", "@some/calendar-mcp"]
+  #   env: { CALENDAR_TOKEN: "${CALENDAR_TOKEN}" }
 
 delivery:
   kindle:
@@ -70,4 +58,4 @@ delivery:
 # When the server (kindle-update serve) runs things on its own, in the paper's timezone.
 schedule:
   build: "06:30"            # daily edition (sent to the Kindle if delivery is on); "" to turn off
-  travel_scan: "sun 18:00"  # weekly calendar scan for trips; review them under Travel
+  travel_scan: ""           # weekly calendar scan for trips, e.g. "sun 18:00" (needs a calendar MCP server)
