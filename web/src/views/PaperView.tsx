@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import yaml from "js-yaml";
 import {
-  Accordion, ActionIcon, AppShell, Badge, Box, Button, Checkbox, Divider, Drawer, Group, Input, Loader, Menu, Modal,
+  Accordion, ActionIcon, AppShell, Badge, Box, Button, Checkbox, Drawer, Group, Input, Loader, Menu, Modal,
   NavLink, NumberInput, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Switch, TagsInput, Text, Textarea, TextInput,
   Title, Tooltip,
 } from "@mantine/core";
@@ -236,24 +236,24 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
     <>
       {/* ---------------- folio: the paper's pages and sections, in reading order ---------------- */}
       <AppShell.Navbar className="shell-side">
-        <AppShell.Section hiddenFrom="lg" px="md" pt="md">
+        <AppShell.Section hiddenFrom="lg" style={{ borderBottom: "1px solid var(--line)" }}>
           {navTop}
-          <Divider mt="md" color="var(--rule)" />
         </AppShell.Section>
-        <AppShell.Section px="md" pt="md" pb="xs">
-          <Stack gap={2}>
-            <Button fullWidth variant="light" justify="flex-start" leftSection={<IconWand size={16} />}
-                    onClick={() => okToLeave() && (setDesigner("new"), closeNav())}>Design a section with AI</Button>
-            <Button fullWidth variant="subtle" color="pencil" justify="flex-start" leftSection={<IconPlus size={16} />}
-                    onClick={() => (newBlank(), closeNav())}>Start from a blank section</Button>
-          </Stack>
+        <AppShell.Section className="folio-tools">
+          <Button fullWidth variant="default" justify="flex-start" leftSection={<IconWand size={16} />}
+                  onClick={() => okToLeave() && (setDesigner("new"), closeNav())}>Design a section with AI</Button>
+          <Button fullWidth variant="subtle" color="pencil" justify="flex-start" leftSection={<IconPlus size={16} />}
+                  onClick={() => (newBlank(), closeNav())}>Start from a blank section</Button>
         </AppShell.Section>
-        <AppShell.Section grow component={ScrollArea} px="md" pb="md">
-          {shared.pages.map((p, pi) => (
-            <Box key={p.id} mt="md" component="section" aria-label={p.title}>
-              <Group className="folio-row folio-head" justify="space-between" wrap="nowrap" gap="xs">
+        <AppShell.Section grow component={ScrollArea}>
+          {shared.pages.map((p, pi) => {
+            const inPage = sections.filter((s) => pageOf(s) === p.id);
+            return (
+            <section key={p.id} className="folio-group" aria-label={p.title}>
+              <div className="folio-head">
                 <Text className="folio-page" truncate>{p.title}</Text>
-                {p.model && <Tooltip label={`AI sections here use ${p.model}`}><span className="folio-kind" style={{ marginRight: 30 }}>Own model</span></Tooltip>}
+                {p.model && <Tooltip label={`AI sections here use ${p.model}`}><span className="folio-kind">Own model</span></Tooltip>}
+                <span className="folio-count tnum" aria-label={`${inPage.length} sections`}>{inPage.length}</span>
                 <Menu position="bottom-end" withinPortal>
                   <Menu.Target>
                     <ActionIcon className="folio-menu" variant="subtle" color="pencil" size="md" aria-label={`${p.title} page actions`}><IconDots size={16} /></ActionIcon>
@@ -267,9 +267,9 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
                     <Menu.Item color="proof" leftSection={<IconTrash size={14} />} disabled={shared.pages.length <= 1} onClick={() => deletePage(p)}>Delete page</Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
-              </Group>
-              <Stack gap={1} mt={2}>
-                {sections.filter((s) => pageOf(s) === p.id).map((s) => (
+              </div>
+              <div>
+                {inPage.map((s) => (
                   <div key={s.slug} className="folio-row">
                     <NavLink
                       className="folio-item"
@@ -307,19 +307,22 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
                   <NavLink className="folio-item needs-review" active variant="subtle" label={form.meta.title || "New section"}
                            rightSection={<span className="folio-kind">Not saved yet</span>} />
                 )}
-              </Stack>
-            </Box>
-          ))}
-          <Button variant="subtle" color="pencil" size="sm" justify="flex-start" fullWidth mt="lg" leftSection={<IconPlus size={15} />} onClick={() => setPageDialog("new")}>
+              </div>
+            </section>
+            );
+          })}
+        </AppShell.Section>
+        <AppShell.Section className="folio-foot">
+          <Button variant="subtle" color="pencil" size="sm" justify="flex-start" fullWidth leftSection={<IconPlus size={15} />} onClick={() => setPageDialog("new")}>
             Add a page
           </Button>
         </AppShell.Section>
       </AppShell.Navbar>
 
       {/* ---------------- the section ---------------- */}
-      <AppShell.Main>
+      <AppShell.Main className="editor-pane">
         {!form ? (
-          <div className="leaf" style={{ maxWidth: 620 }}>
+          <div className="doc">
             <Stack align="flex-start">
               <Title order={2}>Your paper has no sections yet</Title>
               <Text c="dimmed">Describe one and let the designer build it, or start from a blank section.</Text>
@@ -328,46 +331,48 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
             </Stack>
           </div>
         ) : (
-          <div className="leaf" style={{ maxWidth: 880 }}>
-          <Stack gap="xl">
-            <Group justify="space-between" align="flex-start" gap="sm" wrap="wrap">
-              <TextInput
-                className="title-input" variant="unstyled" aria-label="Section title" value={form.meta.title ?? ""} placeholder="Section title"
-                onChange={(e) => setMeta({ title: e.currentTarget.value })}
-                style={{ flex: "1 1 260px" }}
-              />
-              <Group gap={6} wrap="wrap" mt={2}>
-                <Text size="sm" c={saveState === "error" ? "proof" : "dimmed"} aria-live="polite" miw={{ base: 0, sm: 60 }} ta="right" mr={4}>
-                  {form.draftNote ? "Draft" : saveState === "saving" || dirty ? "Saving" : saveState === "error" ? "Not saved" : form.original ? "Saved" : ""}
-                </Text>
-                <Tooltip label="Describe a change and let AI make it"><ActionIcon variant="subtle" color="pencil" size="lg" aria-label="Edit with AI" onClick={() => setDesigner("edit")}><IconWand size={18} /></ActionIcon></Tooltip>
-                {form.original && <Tooltip label="Earlier versions"><ActionIcon variant="subtle" color="pencil" size="lg" aria-label="History" onClick={() => openHistory(`sections/${form.original}.md`)}><IconHistory size={18} /></ActionIcon></Tooltip>}
-                <Tooltip label={proofShown ? "Hide the proof" : "Show the proof"}>
-                  <ActionIcon variant={proofShown ? "light" : "subtle"} color={proofShown ? undefined : "pencil"} size="lg" aria-pressed={proofShown}
-                              aria-label={proofShown ? "Hide the proof" : "Show the proof"} onClick={toggleProof}>
-                    <IconDeviceTablet size={18} />
-                  </ActionIcon>
-                </Tooltip>
-                <Group gap={0} wrap="nowrap" ml={4}>
-                  <Button variant="light" leftSection={runningThis ? <Loader size={14} /> : <IconPlayerPlay size={15} />} disabled={running || !!form.draftNote}
-                          style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }} onClick={() => runThis(false)}>
-                    {runningThis ? "Running" : "Run section"}
-                  </Button>
-                  <Menu position="bottom-end">
-                    <Menu.Target>
-                      <ActionIcon variant="light" size={36} disabled={running || !!form.draftNote} aria-label="More ways to run"
-                                  style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderLeft: "1px solid var(--leaf)" }}>
-                        <IconChevronDown size={15} />
-                      </ActionIcon>
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item onClick={() => runThis(true)}>Run fresh</Menu.Item>
-                      <Menu.Label>Rewrites it even if nothing it reads has changed.</Menu.Label>
-                    </Menu.Dropdown>
-                  </Menu>
-                </Group>
-              </Group>
+          <>
+          <div className="pane-bar">
+            <div className="pane-where">
+              <b>{pagesForSelect.find((p) => p.id === (form.meta.page || firstPage))?.title ?? ""}</b>
+              <Text span size="sm" c={saveState === "error" ? "proof" : "dimmed"} aria-live="polite">
+                {form.draftNote ? "Draft" : saveState === "saving" || dirty ? "Saving" : saveState === "error" ? "Not saved" : form.original ? "Saved" : ""}
+              </Text>
+            </div>
+            <Group gap={4} wrap="nowrap">
+              <Tooltip label="Describe a change and let AI make it"><ActionIcon variant="subtle" color="pencil" size="lg" aria-label="Edit with AI" onClick={() => setDesigner("edit")}><IconWand size={18} /></ActionIcon></Tooltip>
+              {form.original && <Tooltip label="Earlier versions"><ActionIcon variant="subtle" color="pencil" size="lg" aria-label="History" onClick={() => openHistory(`sections/${form.original}.md`)}><IconHistory size={18} /></ActionIcon></Tooltip>}
+              <Tooltip label={proofShown ? "Hide the proof" : "Show the proof"}>
+                <ActionIcon variant={proofShown ? "light" : "subtle"} color={proofShown ? undefined : "pencil"} size="lg" aria-pressed={proofShown}
+                            aria-label={proofShown ? "Hide the proof" : "Show the proof"} onClick={toggleProof}>
+                  <IconDeviceTablet size={18} />
+                </ActionIcon>
+              </Tooltip>
+              <div className="split" style={{ marginLeft: 6 }}>
+                <Button variant="default" leftSection={runningThis ? <Loader size={14} /> : <IconPlayerPlay size={15} />} disabled={running || !!form.draftNote}
+                        onClick={() => runThis(false)}>
+                  {runningThis ? "Running" : "Run section"}
+                </Button>
+                <Menu position="bottom-end">
+                  <Menu.Target>
+                    <ActionIcon variant="default" size={36} disabled={running || !!form.draftNote} aria-label="More ways to run">
+                      <IconChevronDown size={15} />
+                    </ActionIcon>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item onClick={() => runThis(true)}>Run fresh</Menu.Item>
+                    <Menu.Label>Rewrites it even if nothing it reads has changed.</Menu.Label>
+                  </Menu.Dropdown>
+                </Menu>
+              </div>
             </Group>
+          </div>
+          <div className="doc">
+          <Stack gap="xl">
+            <TextInput
+              className="title-input" variant="unstyled" aria-label="Section title" value={form.meta.title ?? ""} placeholder="Section title"
+              onChange={(e) => setMeta({ title: e.currentTarget.value })}
+            />
 
             {form.draftNote && (
               <div className="draft-note" role="status">
@@ -384,7 +389,7 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
               </div>
             )}
 
-            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
+            <SimpleGrid className="doc-block" cols={{ base: 1, sm: 2 }} spacing="lg">
               <Select label="Page" allowDeselect={false} value={form.meta.page || firstPage}
                       data={pagesForSelect.map((p) => ({ value: p.id, label: p.title }))} onChange={(v) => v && setMeta({ page: v })} />
               <Select
@@ -400,7 +405,7 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
             </SimpleGrid>
 
             {gen ? (
-              <Stack gap="lg">
+              <Stack gap="lg" className="doc-block">
                 <Text size="sm" c="dimmed" className="measure">{gen.description}</Text>
                 <OptionsForm schema={gen.schema} value={form.options ?? {}} defaults={defaults}
                              onChange={(options) => setForm({ ...form, options })}
@@ -408,18 +413,21 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
               </Stack>
             ) : (
               <>
+                <Stack gap="xl" className="doc-block">
                 <Textarea className="brief" label="What to cover" description="The reporter's brief: what to look up, what matters, what to skip."
                           autosize minRows={5} maxRows={20} value={form.prompt}
                           onChange={(e) => setForm({ ...form, prompt: e.currentTarget.value })} />
                 <Textarea label="Instructions for this section" description="Tone, length and priorities for this section only. They win over the paper-wide instructions."
                           autosize minRows={2} maxRows={8} placeholder="Only the three things I must act on. Skip anything automated."
                           value={form.meta.instructions ?? ""} onChange={(e) => setMeta({ instructions: e.currentTarget.value || undefined })} />
-                <Input.Wrapper label="Sources and tools" description="Tick a source to use it. Pick tools from its list to limit the section to those; leave it empty for all.">
+                </Stack>
+                <Input.Wrapper className="doc-block" label="Sources and tools" description="Tick a source to use it. Pick tools from its list to limit the section to those; leave it empty for all.">
                   <Box mt={6}>
                     <ToolsBySource catalog={shared.catalog} loading={shared.catalogLoading} servers={form.meta.servers}
                                    tools={form.meta.tools} onChange={({ servers, tools }) => setMeta({ servers, tools })} />
                   </Box>
                 </Input.Wrapper>
+                <Stack gap="xl" className="doc-block">
                 <ModelSelect
                   label="Model" description="Which model writes this section."
                   value={form.meta.model ?? ""} onChange={(id) => setMeta({ model: id || undefined })}
@@ -431,16 +439,18 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
                   <NumberInput label="Photos at most" min={0} max={6} placeholder="2" value={form.meta.max_images ?? ""} onChange={(v) => setMeta({ max_images: v === "" ? undefined : Number(v) })} />
                   <NumberInput label="Research steps at most" min={1} max={40} placeholder="12" value={form.meta.max_steps ?? ""} onChange={(v) => setMeta({ max_steps: v === "" ? undefined : Number(v) })} />
                 </SimpleGrid>
+                </Stack>
               </>
             )}
 
-            <Group justify="space-between" align="flex-end" gap="lg" pt="lg" style={{ borderTop: "1px solid var(--rule)" }}>
+            <div className="doc-block">
+            <Group justify="space-between" align="flex-end" gap="lg">
               <DaysPicker label="Runs on" value={daysOf(form.meta)}
                           onChange={(days) => setMeta({ days, weekdays: undefined })} />
               <Switch label={form.meta.enabled === false ? "Off" : "In the paper"} checked={form.meta.enabled !== false}
                       onChange={(e) => setMeta({ enabled: e.currentTarget.checked ? undefined : false })} />
             </Group>
-            <Accordion variant="filled" chevronPosition="left" multiple>
+            <Accordion variant="default" chevronPosition="left" multiple mt="lg" style={{ borderTop: "1px solid var(--rule)" }}>
               <Accordion.Item value="when">
                 <Accordion.Control>
                   <Text size="sm" c="dimmed">{form.meta.when && Object.keys(form.meta.when).length ? `Only when there's ${describeWhen(form.meta.when)}` : "Only when (conditions)"}</Text>
@@ -480,16 +490,18 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
                 </Accordion.Panel>
               </Accordion.Item>
             </Accordion>
+            </div>
           </Stack>
           </div>
+          </>
         )}
       </AppShell.Main>
 
       {/* ---------------- the proof ---------------- */}
-      <AppShell.Aside className="shell-side" p="md" pt="xl">
+      <AppShell.Aside className="shell-side">
         <Proof latest={latest} previewKey={previewKey} anchor={anchor} build={build} onHide={proof.toggle} />
       </AppShell.Aside>
-      <Drawer opened={!wide && proofDrawer} onClose={() => setProofDrawer(false)} position="right" size={460} title={<Text fw={600}>Proof</Text>}>
+      <Drawer opened={!wide && proofDrawer} onClose={() => setProofDrawer(false)} position="right" size={460} styles={{ body: { padding: 0 } }} title={<Text className="pane-title">Proof</Text>}>
         <Proof latest={latest} previewKey={previewKey} anchor={anchor} build={build} />
       </Drawer>
 
@@ -504,10 +516,10 @@ function Proof({ latest, previewKey, anchor, build, onHide }: { latest?: string;
   const [mode, setMode] = useState<"kindle" | "web">("kindle");
   const st = build.state;
   return (
-    <Stack gap="md" h="100%">
-      <Group justify="space-between" wrap="nowrap" gap="xs">
+    <div>
+      <div className="pane-head">
         <Box style={{ minWidth: 0 }}>
-          {onHide && <Text className="folio-page">Proof</Text>}
+          {onHide && <div className="pane-title">Proof</div>}
           {latest && <Text size="xs" c="dimmed" truncate>{new Date(latest + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</Text>}
         </Box>
         <Group gap={4} wrap="nowrap">
@@ -519,13 +531,13 @@ function Proof({ latest, previewKey, anchor, build, onHide }: { latest?: string;
             </Tooltip>
           )}
         </Group>
-      </Group>
+      </div>
       {st?.only && (st.running || st.log.length > 0) && (
-        <Box className="well" p="sm" mah={150} style={{ overflow: "auto" }}>
+        <Box className="well build-log">
           <Text size="xs" ff="monospace" style={{ whiteSpace: "pre-wrap" }}>{st.log.slice(-8).join("\n") || "Starting"}</Text>
         </Box>
       )}
-      {st?.error && !st.running && <Text size="xs" c="proof">{st.error}</Text>}
+      {st?.error && !st.running && <Text size="xs" c="proof" px="md" pt="sm">{st.error}</Text>}
       {latest ? (
         <div className="proof-wrap">
           <div className={`proof ${mode === "web" ? "web" : ""}`}>
@@ -533,8 +545,8 @@ function Proof({ latest, previewKey, anchor, build, onHide }: { latest?: string;
                     src={`/editions/${latest}${mode === "kindle" ? ".kindle" : ""}.html?v=${previewKey}#${anchor}`} />
           </div>
         </div>
-      ) : <Text size="sm" c="dimmed">Build the paper to see a proof here.</Text>}
-    </Stack>
+      ) : <Text size="sm" c="dimmed" p="md">Build the paper to see a proof here.</Text>}
+    </div>
   );
 }
 

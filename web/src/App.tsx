@@ -339,16 +339,16 @@ export default function App() {
   return (
     <EnvContext.Provider value={envCtx}>
       <AppShell
-        header={{ height: 64 }}
+        header={{ height: 52 }}
         navbar={{ width: 264, breakpoint: paperView ? "md" : "lg", collapsed: { mobile: !navOpen, desktop: !paperView } }}
         aside={paperView ? { width: 420, breakpoint: "lg", collapsed: { desktop: !proof.shown, mobile: true } } : undefined}
-        padding={{ base: "sm", sm: "lg", lg: "xl" }}
+        padding={paperView ? 0 : { base: "sm", sm: "lg", lg: "xl" }}
       >
         <AppShell.Header className="shell-header">
-          <Group h="100%" px={{ base: "md", sm: "lg" }} gap="md" wrap="nowrap">
+          <Group h="100%" px={{ base: "sm", sm: "md" }} gap="sm" wrap="nowrap">
             <Burger opened={navOpen} onClick={nav.toggle} hiddenFrom={paperView ? "md" : "lg"} size="sm" aria-label={navOpen ? "Close menu" : "Open menu"} />
             <Anchor href="#paper" underline="never" c="inherit" className="wordmark" truncate>{title}</Anchor>
-            <Group visibleFrom="lg" gap={0} wrap="nowrap" ml="sm" style={{ minWidth: 0 }}>
+            <Group visibleFrom="lg" gap={0} wrap="nowrap" h="100%" className="topnav-wrap" style={{ minWidth: 0 }}>
               <nav className="topnav" aria-label="Main">
                 {VIEWS.map((v) => (
                   <a key={v.id} href={`#${v.id}`} aria-current={navCurrent(v.id)}>{v.label}</a>
@@ -399,7 +399,7 @@ export default function App() {
           />
         ) : (
           <>
-            <AppShell.Navbar className="shell-side" p="md">{drawerNav}</AppShell.Navbar>
+            <AppShell.Navbar className="shell-side">{drawerNav}</AppShell.Navbar>
             <AppShell.Main>
               {view === "preview" && <PreviewView editions={editions} build={build} previewKey={previewKey} />}
               {view === "ask" && <AskView shared={shared} onChanged={() => (data.bumpSections(), load())} build={build} />}
@@ -434,7 +434,7 @@ function AuthGate({ onSubmit }: { onSubmit: (t: string) => Promise<void> }) {
   };
   return (
     <Center h="100vh" p="md">
-      <form onSubmit={(e) => (e.preventDefault(), t.trim() && submit())} className="leaf" style={{ width: "min(420px, 100%)" }}>
+      <form onSubmit={(e) => (e.preventDefault(), t.trim() && submit())} className="leaf gate">
         <Stack>
           <Title order={2}>Unlock the editor</Title>
           <Text c="dimmed" size="sm">
