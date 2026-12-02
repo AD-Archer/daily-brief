@@ -84,7 +84,7 @@ p, li { text-wrap: pretty; }
 .bar-tools a { color: var(--muted); font-weight: 450; }
 .bar-tools li:last-child a { padding-right: 0; }
 @media (max-width: 560px) {
-  .bar-tools { display: none; }
+  .bar .bar-tools { display: none; }
   .bar a { padding: 0 10px; font-size: .92rem; }
 }
 
