@@ -101,3 +101,16 @@ def test_overview_and_saved_schedules(project):
         assert data["travel"]["effective_timezone"] == "America/New_York"
 
     asyncio.run(go())
+
+
+def test_preview_lists_where_each_run_applies(project):
+    async def go():
+        m, _ = manager(project, [])
+        p = await m.preview("build", "weekdays 6:30", 3)
+        assert p["description"] == "Weekdays at 6:30" and len(p["runs"]) == 3
+        assert [r["at"] for r in p["runs"]] == p["next_runs"]
+        assert all(r["timezone"] == "America/New_York" and r["place"] is None for r in p["runs"])
+        assert p["home_timezone"] == "America/New_York" and p["follows_itinerary"]
+        assert not (await m.preview("backup", "every day at 3:00", 1))["follows_itinerary"]
+
+    asyncio.run(go())

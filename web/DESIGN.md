@@ -65,8 +65,16 @@ this palette. Placeholder and dimmed text are at least 4.5:1 on their wells.
 
 - Header on the desk, no border: wordmark, plain-word nav where the current place is a moss-soft
   pill, then Build paper (the one filled button), open-paper and theme toggle.
-- Below 62em (`md`) the nav collapses behind a burger into the navbar; on Paper the same drawer also
-  holds the folio. Below 75em (`lg`) the proof column becomes a right-hand drawer.
+- Below 75em (`lg`) the nav collapses behind a burger into the navbar; on Paper the folio's top holds
+  it instead (and below 62em, `md`, the folio itself becomes that drawer). Below 75em the proof column
+  becomes a right-hand drawer.
+- Places under one nav item (Operations: Jobs, Section health, Backups, Alerts, Remote access) share
+  a heading and a row of the same pills (`.subnav`) below it; each is its own route (`#jobs`, `#health`…).
+- Lists on the leaf (snapshots, tokens, clippings) are `.rows` of `.row` wells; tables (section health)
+  are `.hrow` grids that restack below 56em. A secret shown once (a new job token) sits in `.reveal`,
+  highlighter-soft, because it needs the reader's eyes until copied.
+- The phone control page (`#control`, also `/control?token=…`) has no shell: the paper's name on the
+  desk, one leaf, big full-width buttons (Build is the one filled button). It must work at 390px.
 - Paper: folio (264px) | leaf (max 880px) | proof (420px). Other screens: one centred column
   (960px, Travel 1080px) with the heading on the desk and the leaf below.
 - Folio rows are single lines (title, muted "AI" / "No AI" on the right); their menu appears on hover

@@ -1,10 +1,15 @@
 import { useMemo } from "react";
-import { Code, Group, NumberInput, Select, SimpleGrid, Stack, Switch, Text, TextInput, Title } from "@mantine/core";
+import { Anchor, Code, Input, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Switch, Text, TextInput, Title } from "@mantine/core";
 import { setIn } from "../api";
 import { EnvField } from "../ui/EnvField";
 import type { SettingsApi } from "../App";
 
-const DAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
+// The language the paper is written in (the EPUB's and web page's lang), as a BCP 47 code.
+const LANGUAGES = [
+  ["en", "English"], ["en-GB", "English (UK)"], ["de", "German"], ["es", "Spanish"], ["fr", "French"], ["it", "Italian"],
+  ["nl", "Dutch"], ["pt", "Portuguese"], ["sv", "Swedish"], ["da", "Danish"], ["nb", "Norwegian"], ["fi", "Finnish"],
+  ["pl", "Polish"], ["ga", "Irish"], ["ja", "Japanese"], ["zh", "Chinese"],
+].map(([value, label]) => ({ value, label: `${label} (${value})` }));
 
 export default function SettingsView({ s }: { s: SettingsApi }) {
   const paper = s.draft.paper || {};
@@ -12,7 +17,6 @@ export default function SettingsView({ s }: { s: SettingsApi }) {
   const sch = s.draft.schedule || {};
   const setPaper = (k: string, v: unknown) => s.update((c) => setIn(c, ["paper", k], v));
   const setKindle = (k: string, v: unknown) => s.update((c) => setIn(c, ["delivery", "kindle", k], v));
-  const setSch = (k: string, v: string) => s.update((c) => setIn(c, ["schedule", k], v));
   const zones = useMemo(() => {
     try {
       return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone");
@@ -20,7 +24,6 @@ export default function SettingsView({ s }: { s: SettingsApi }) {
       return [];
     }
   }, []);
-  const [scanDay, scanTime] = String(sch.travel_scan || "sun 18:00").split(" ");
   const base = String(paper.base_url || "").replace(/\/$/, "") || window.location.origin;
 
   return (
@@ -50,18 +53,34 @@ export default function SettingsView({ s }: { s: SettingsApi }) {
 
         <section className="group">
           <div>
-            <h2 className="group-title">Schedule</h2>
-            <p className="group-note">When the paper is built, and when the calendar is read for trips.</p>
+            <h2 className="group-title">Formats</h2>
+            <p className="group-note">Besides the web page and the EPUB, each edition can be a PDF for printing or a reMarkable.</p>
           </div>
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-            <TextInput type="time" label="Build the paper every day at" description="Leave empty to build only by hand."
-                       value={sch.build ?? ""} onChange={(e) => setSch("build", e.currentTarget.value)} />
-            <Group grow align="flex-end" gap="xs" wrap="nowrap">
-              <Select label="Scan for trips every" data={DAYS.map(([v, l]) => ({ value: v, label: l }))} value={scanDay} allowDeselect={false}
-                      onChange={(v) => setSch("travel_scan", `${v} ${scanTime || "18:00"}`)} />
-              <TextInput type="time" aria-label="Scan time" value={scanTime ?? ""} onChange={(e) => setSch("travel_scan", `${scanDay} ${e.currentTarget.value}`)} />
-            </Group>
+            <Input.Wrapper label="PDF" description="Page size, or no PDF at all.">
+              <SegmentedControl mt={4} fullWidth value={String(paper.pdf ?? "letter")}
+                                data={[{ value: "letter", label: "Letter" }, { value: "a5", label: "A5" }, { value: "off", label: "Off" }]}
+                                onChange={(v) => setPaper("pdf", v === "letter" ? undefined : v)} />
+            </Input.Wrapper>
+            <Select label="Language" description="Tells e-readers which dictionary and hyphenation to use." searchable
+                    data={LANGUAGES.some((l) => l.value === String(paper.language ?? "en")) ? LANGUAGES
+                      : [...LANGUAGES, { value: String(paper.language), label: String(paper.language) }]}
+                    value={String(paper.language ?? "en")} allowDeselect={false}
+                    onChange={(v) => v && setPaper("language", v === "en" ? undefined : v)} />
           </SimpleGrid>
+        </section>
+
+        <section className="group">
+          <div>
+            <h2 className="group-title">Schedule</h2>
+            <p className="group-note">When the paper is built, sent and backed up, and when the calendar is read for trips.</p>
+          </div>
+          <Stack gap="xs" align="flex-start">
+            {[["build", "Build"], ["send", "Send"], ["travel_scan", "Travel scan"], ["backup", "Back up"]].map(([k, l]) => (
+              <Text key={k} size="sm"><Text span c="dimmed">{l}:</Text> {sch[k] === undefined ? (k === "backup" ? "every day at 3:00" : "off") : String(sch[k] || "off")}</Text>
+            ))}
+            <Anchor href="#jobs" size="sm" mt={4}>Change schedules in Operations</Anchor>
+          </Stack>
         </section>
 
         <section className="group">

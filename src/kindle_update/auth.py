@@ -21,6 +21,7 @@ from dotenv import set_key
 
 OFF_VALUES = {"off", "none", "disabled", "false", "0", "no"}
 JOB_TOKEN_PREFIX = "kut_"
+ANY_JOB = "*"  # scope for what any active job token may read (the control page's status)
 
 
 def admin_token() -> str | None:
@@ -108,11 +109,11 @@ def mask(token: str) -> str:
 
 
 def job_token_allows(store, token: str | None, job: str) -> dict[str, Any] | None:
-    """The token's record if it's an active job token that may run `job`, else None."""
+    """The token's record if it's an active job token that may run `job` (ANY_JOB: any active token), else None."""
     if not token or not token.startswith(JOB_TOKEN_PREFIX):
         return None
     rec = store.find_job_token(hash_token(token))
-    if not rec or (rec.get("jobs") and job not in rec["jobs"]):
+    if not rec or (job != ANY_JOB and rec.get("jobs") and job not in rec["jobs"]):
         return None
     return rec
 

@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { Button, Group, NumberInput, SimpleGrid, Stack, Text, Textarea, Title } from "@mantine/core";
+import { Button, Group, NumberInput, SimpleGrid, Stack, TagsInput, Text, Textarea, Title } from "@mantine/core";
 import { IconRefresh } from "@tabler/icons-react";
 import { setIn } from "../api";
 import { EnvContext, EnvField } from "../ui/EnvField";
@@ -11,6 +11,13 @@ const ROLES: Record<string, { title: string; hint: string }> = {
   editor: { title: "Front-page editor", hint: "Writes the headline and Today at a glance. One short call a day." },
   designer: { title: "Designer and Ask", hint: "Builds sections from a sentence and runs the Ask chat. Needs reliable tool use." },
   utility: { title: "Small jobs", hint: "History notes and the weekly travel scan. A fast, cheap model is plenty." },
+};
+
+const FALLBACK_LABEL: Record<string, string> = {
+  reporter: "For reporters",
+  editor: "For the front-page editor",
+  designer: "For the designer and Ask",
+  utility: "For small jobs",
 };
 
 export default function ModelsView({ s, shared, roles }: { s: SettingsApi; shared: Shared; roles: Record<string, string> }) {
@@ -53,6 +60,37 @@ export default function ModelsView({ s, shared, roles }: { s: SettingsApi; share
                            defaultLabel={`Same as default (${shared.defaultModel || "not set"})`} {...common} />
             ))}
             {shared.modelsError && <Text size="sm" c="proof">Couldn't list models: {shared.modelsError}. You can still type a model ID.</Text>}
+          </Stack>
+        </section>
+
+        <section className="group">
+          <div>
+            <h2 className="group-title">Backup models</h2>
+            <p className="group-note">
+              Tried in order when a job's model fails or times out. A model that fails is skipped for a while, so one dead
+              model doesn't slow every section.
+            </p>
+          </div>
+          <Stack gap="lg">
+            {[...Object.keys(roles), "default"].map((role) => {
+              const raw = llm.fallbacks?.[role];
+              const list: string[] = Array.isArray(raw) ? raw.map(String) : typeof raw === "string" ? raw.split(",").map((x) => x.trim()).filter(Boolean) : [];
+              return (
+                <TagsInput
+                  key={role}
+                  label={role === "default" ? "Then, for every job" : FALLBACK_LABEL[role] ?? `For ${role}`}
+                  description={role === "default" ? "Tried after a job's own list." : undefined}
+                  placeholder={list.length ? "" : role === "reporter" || role === "designer" ? "None: models that passed the tool check" : "None"}
+                  data={shared.models} value={list} acceptValueOnBlur clearable
+                  styles={{ pill: { fontFamily: "var(--mantine-font-family-monospace)", fontSize: 12 } }}
+                  onChange={(v) => s.update((c) => setIn(c, ["llm", "fallbacks", role], v.length ? v : undefined))}
+                />
+              );
+            })}
+            <Text size="xs" c="dimmed" className="measure">
+              With no list, reporters and the designer fall back to models that passed the tool check here, fastest first.
+              Turn on model failover alerts in Operations to hear when it happens.
+            </Text>
           </Stack>
         </section>
 

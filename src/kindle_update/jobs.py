@@ -234,7 +234,14 @@ class JobManager:
         out, t = [], now
         while len(out) < count and (t := next_run(sched, t, tz_for, adjust)):
             out.append(t.isoformat())
-        return {"schedule": text, "description": sched.describe(), "off": sched.off, "next_runs": out}
+        runs = []  # the same times with where they apply, for a readable preview
+        for iso in out:
+            d = datetime.fromisoformat(iso).date()
+            deps = plan.departures_on(d) if name == "build" else []
+            runs.append({"at": iso, "timezone": getattr(tz_for(d), "key", str(tz_for(d))), "place": plan.place_on(d),
+                         "departure": deps[0].isoformat() if deps else None})
+        return {"schedule": text, "description": sched.describe(), "off": sched.off, "next_runs": out, "runs": runs,
+                "home_timezone": plan.home_tz.key, "follows_itinerary": name == "build"}
 
     async def tick(self, now: datetime | None = None) -> list[str]:
         """Start every job whose scheduled time has come. Returns the names started."""
