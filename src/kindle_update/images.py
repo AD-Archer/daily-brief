@@ -87,7 +87,7 @@ class ImageStore:
         """Download, greyscale and resize an image. `crop=False` keeps tall images whole (comic strips)."""
         if not url or not url.startswith(("http://", "https://")):
             return None
-        name = hashlib.sha1((url if crop else f"full:{url}").encode()).hexdigest()[:16] + ".jpg"
+        name = ("" if crop else "full-") + hashlib.sha1((url if crop else f"full:{url}").encode()).hexdigest()[:16] + ".jpg"
         cached = self.cache_dir / name
         try:
             if not cached.exists():

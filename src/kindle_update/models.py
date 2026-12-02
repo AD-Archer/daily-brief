@@ -72,8 +72,10 @@ class Edition:
 
     @property
     def hero(self) -> Card | None:
-        """The photo for the front page: the most important card that has one."""
-        with_img = [c for c in self.cards if c.image and c.kind != "lead"]
+        """The photo for the front page: the most important card that has one. Charts ("img/chart-…") and
+        uncropped images such as comic strips ("img/full-…") are never used as the photo."""
+        with_img = [c for c in self.cards if c.image and c.kind != "lead"
+                    and not c.image.startswith(("img/chart-", "img/full-"))]
         return min(with_img, key=lambda c: c.priority) if with_img else None
 
     @property

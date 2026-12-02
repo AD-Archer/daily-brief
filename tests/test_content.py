@@ -292,3 +292,15 @@ def test_watch_picks_vary_by_day_and_skip_recent():
     seen = {f["ids"]["imdb"]: "2026-12-01" for f in films[:19]}
     assert pick_film(films, seen, today, 60)["ids"]["imdb"] == "tt0000019"
     assert pick_film(films, {f["ids"]["imdb"]: "2026-12-01" for f in films}, today, 60) is None
+
+
+def test_hero_skips_charts_and_uncropped_images():
+    from kindle_update.models import Card, Edition
+    ed = Edition(date="2026-12-02", title="T", headline="H", cards=[
+        Card(section="Work", title="chart", image="img/chart-abc.jpg", priority=1),
+        Card(section="Back", title="strip", image="img/full-abc.jpg", priority=1),
+        Card(section="News", title="photo", image="img/abc.jpg", priority=3),
+    ])
+    assert ed.hero.title == "photo"
+    ed.cards = ed.cards[:2]
+    assert ed.hero is None
