@@ -123,6 +123,9 @@ async def _desk(ctx: GeneratorContext, feed: dict[str, Any], seen: set[str]) -> 
         body = summary
         if i < full_n and link:
             body = await _article_text(ctx, link, int(opts.get("max_words", 700))) or summary
+            first, _, rest = body.partition("\n\n")
+            if rest and _clean(first).lower() == _clean(e.get("title", "")).lower():
+                body = rest  # the article repeated its own headline
         img = ""
         if i < photo_n:
             thumb = _first_image(e)

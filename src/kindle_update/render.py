@@ -159,7 +159,7 @@ def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
     ctx = {"ed": ed, "date_long": _date_long(ed)}
 
     html_path = out / "editions" / f"{ed.date}.html"
-    html_path.write_text(env.get_template("edition.html").render(**ctx, prefix="../"))
+    html_path.write_text(env.get_template("edition.html").render(**ctx))
 
     # Single-page approximation of the EPUB (same CSS) for previewing in a browser.
     (out / "editions" / f"{ed.date}.kindle.html").write_text(env.get_template("kindle_preview.html").render(

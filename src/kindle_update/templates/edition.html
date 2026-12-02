@@ -12,11 +12,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,300..800;1,7..72,300..800&amp;display=swap">
-<link rel="stylesheet" href="{{ prefix }}style.css">
-<link rel="alternate" type="application/rss+xml" title="{{ ed.title }}" href="{{ prefix }}feed.xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="alternate" type="application/rss+xml" title="{{ ed.title }}" href="../feed.xml">
 </head>
 <body>
-{{ ui.masthead(ed, date_long, home=prefix ~ "index.html") }}
+{{ ui.masthead(ed, date_long, home="../index.html") }}
 <nav class="bar" aria-label="Pages of this edition">
   <div class="bar-inner">
     <ul class="bar-pages">
@@ -26,8 +26,8 @@
       {%- endfor %}
     </ul>
     <ul class="bar-tools">
-      <li><a href="{{ prefix }}editions/{{ ed.date }}.epub" download>EPUB</a></li>
-      <li><a href="{{ prefix }}index.html">Archive</a></li>
+      <li><a href="{{ ed.date }}.epub" download>EPUB</a></li>
+      <li><a href="../index.html">Archive</a></li>
     </ul>
   </div>
 </nav>
@@ -74,8 +74,8 @@
   {{ ui.notes(ed) }}
   <footer class="colophon">
     <p>{% if ed.generated_at | clock %}Printed at {{ ed.generated_at | clock }} {% endif %}
-      Also as an <a href="{{ prefix }}editions/{{ ed.date }}.epub" download>EPUB for your e-reader</a>,
-      in <a href="{{ prefix }}feed.xml">RSS</a> and on <a href="{{ prefix }}opds.xml">OPDS</a>.</p>
+      Also as an <a href="{{ ed.date }}.epub" download>EPUB for your e-reader</a>,
+      in <a href="../feed.xml">RSS</a> and on <a href="../opds.xml">OPDS</a>.</p>
   </footer>
 </main>
 </body>
