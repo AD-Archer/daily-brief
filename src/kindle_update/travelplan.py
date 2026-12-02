@@ -3,8 +3,8 @@
 - While you're away, schedule times mean local time where you are (the stay's place, geocoded with the weather
   generator's cached Open-Meteo lookup, which includes the timezone).
 - On a day with a departing flight, the morning build runs at least `LEAD` before departure when that is earlier
-  than its normal time. On a departure day you're still where you were the day before, so that day uses that
-  place's timezone.
+  than its normal time. On a travel day (a departure, or the first day of a stay) you wake up where you were the
+  day before, so that day uses that place's timezone.
 
 Flight departure times come from the travel scan (`flights` in the itinerary); a stay can also carry a `depart`
 time ("2026-12-03T17:30") that you added yourself.
@@ -52,10 +52,12 @@ class TravelPlan:
         return self._zone(self.place_on(d - timedelta(days=1)))
 
     def tz_for(self, d: date) -> tzinfo:
-        """The timezone schedule times mean on a local date."""
-        if any(dep.astimezone(self._morning_zone(d)).date() == d for dep in self.departures):
-            return self._morning_zone(d)
-        return self._zone(self.place_on(d))
+        """The timezone schedule times mean on a local date. On a travel day (the first day of a stay, or a day
+        with a departure) that's where you wake up: the previous day's place."""
+        here, before = self.place_on(d), self.place_on(d - timedelta(days=1))
+        if (here and here != before) or any(dep.astimezone(self._zone(before)).date() == d for dep in self.departures):
+            return self._zone(before)
+        return self._zone(here)
 
     def adjust_build(self, d: date, dts: list[datetime]) -> list[datetime]:
         """Move the day's first build earlier so it lands at least `lead` before the first departure."""

@@ -64,6 +64,14 @@ def test_manual_depart_time_on_a_stay():
         datetime(2027, 2, 1, 4, 30, tzinfo=NY)
 
 
+def test_first_day_of_a_stay_without_flight_times_uses_where_you_wake_up():
+    itin = {"stays": [{"place": "Lisbon, Portugal", "from": "2027-02-01", "to": "2027-02-05", "status": "confirmed"}]}
+    p = plan_from(itin, NY, {"Lisbon, Portugal": "Europe/Lisbon"})
+    assert p.tz_for(date(2027, 2, 1)) == NY
+    assert p.tz_for(date(2027, 2, 2)) == ZoneInfo("Europe/Lisbon")
+    assert p.tz_for(date(2027, 2, 6)) == NY
+
+
 def test_today_summary():
     p = plan()
     t = p.today(datetime(2026, 12, 5, 12, tzinfo=NY))
