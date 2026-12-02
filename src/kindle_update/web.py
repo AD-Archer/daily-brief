@@ -391,11 +391,19 @@ version history.
         messages += [{"role": m["role"], "content": str(m.get("content", ""))} for m in (b.get("messages") or [])
                      if m.get("role") in ("user", "assistant") and m.get("content")]
         steps, writes = [], False
+        answered = {"model": model}  # a backup model may answer instead (fallback.py)
+
+        def failover(ev: dict[str, Any]) -> None:
+            answered["model"] = ev["answered"]
+            print(f"[ask] model {ev['requested']} failed; {ev['answered']} answered", flush=True)
+
         try:
             for _ in range(12):
-                msg = (await chat(client, role="designer", model=model, messages=messages, tools=tools)).choices[0].message
+                msg = (await chat(client, role="designer", on_failover=failover, model=model, messages=messages,
+                                  tools=tools)).choices[0].message
                 if not msg.tool_calls:
-                    return JSONResponse({"reply": msg.content or "", "steps": steps, "changed": writes, "model": model})
+                    return JSONResponse({"reply": msg.content or "", "steps": steps, "changed": writes,
+                                         "model": answered["model"]})
                 messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [
                     {"id": tc.id, "type": "function", "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
                     for tc in msg.tool_calls]})
@@ -410,7 +418,7 @@ version history.
                                   "ok": not out.startswith("ERROR"), "result": out[:400]})
                     messages.append({"role": "tool", "tool_call_id": tc.id, "content": out[:12000]})
             return JSONResponse({"reply": "I stopped after 12 steps. Tell me how to continue.", "steps": steps,
-                                 "changed": writes, "model": model})
+                                 "changed": writes, "model": answered["model"]})
         except Exception as e:  # noqa: BLE001
             return JSONResponse({"error": f"{type(e).__name__}: {e}", "steps": steps, "changed": writes}, status_code=400)
 
