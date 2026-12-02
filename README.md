@@ -97,8 +97,47 @@ Daily, until it moves into Docker:
 | Add a section                | Sections tab: **Design with AI**, or the `create_section` MCP tool     |
 | Change what a section covers | Edit its prompt in plain English                                       |
 | Change tone / priorities     | Edit `llm.instructions` in the settings                                |
-| A weekly section             | `weekdays: [mon]` in the section's settings                            |
+| A weekly section             | `days: [mon]` in the section's settings (`weekdays: [mon]` still works) |
+| A weekday-only page          | `days: weekdays` on the page; `lead_on: weekends` puts a page first then |
+| A section only when relevant | `when: {trip_within_days: 7}` (see below); no tokens spent when false  |
+| Always rewrite a section     | `reuse_if_unchanged: false` (or `build --fresh` for one build)         |
 | Change the look              | `src/kindle_update/templates/` (`style.css` web, `epub.css` e-reader)  |
 
-Commands: `build [--only work,world] [--send]`, `render [--date]` (re-render without AI), `tools`, `serve`, `send`,
+### Sections that run only when they matter
+
+```yaml
+days: weekdays            # or weekends, or [mon, thu]; pages take `days:` too
+when:                     # checked before the section runs; if false it simply isn't in the paper
+  any:
+    - trip_within_days: 7                         # a stay in the reviewed itinerary (not dismissed)
+    - meeting_today: {exclude: ["office hours"]}  # a real meeting today (not all-day, declined, focus or travel)
+    - weekday: [sat]
+    - day_of_month: [1, -1]                       # -1 = last day of the month
+```
+
+The build log says why: `[60-trip] skipped: no trip within 7 days`. Combine with `all:`, `any:` and `not:`.
+
+### Saving tokens and watching sections
+
+An AI section whose settings haven't changed first replays its last run's tool calls (no model); if every result is
+the same, yesterday's cards are reprinted. `GET /api/health/sections?days=7` shows, per section, how runs went
+(ok, empty, failed, skipped, reused), card counts, timings, tokens and which source was at fault. Each card also
+carries `status: new | updated | same` compared with the previous edition.
+
+AI sections can search the web without a key: the built-in `web_search` and `fetch_page` tools.
+
+### Read later and highlights
+
+- **Save an article** for the next paper: `POST /api/clippings` with `{"url": "...", "note": "optional"}`, or from an
+  iOS Shortcut (share sheet, "Get contents of URL"):
+  `http://<server>:8080/api/clippings/add?url=<Shortcut Input>&token=<ADMIN_TOKEN>`. The article is fetched right
+  away and printed in full by a section with `generator: clippings` (options: `max_per_edition`, `max_words`).
+- **KOReader highlights**: KOReader's Exporter plugin can send highlights to Readwise, and this server speaks that
+  API. KOReader has the Readwise address built in, so point it here once by editing
+  `plugins/exporter.koplugin/target/readwise.lua` on the device: replace `https://readwise.io/api/v2/highlights`
+  with `http://<server>:8080/api/v2/highlights` (or ship the same change as a user patch in `koreader/patches/`).
+  Then in KOReader: Tools > Export highlights > Choose formats and services > Readwise > Set authorization token
+  (your `ADMIN_TOKEN`, any text if none is set), and Export. Read them back at `GET /api/highlights`.
+
+Commands: `build [--only work,world] [--send] [--fresh]`, `render [--date]` (re-render without AI), `tools`, `serve`, `send`,
 `mcp`, `scan-travel`, `export DIR`, `import-files [DIR] [--replace]`.
