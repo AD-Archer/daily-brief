@@ -73,7 +73,7 @@ export default function AskView({ shared, onChanged, build }: { shared: Shared; 
   }
 
   return (
-    <Stack maw={780} mx="auto" gap="lg" pb={160}>
+    <Stack maw={760} mx="auto" gap="xl" pb={180}>
       <div>
         <Title order={1}>Ask the editor</Title>
         <Text c="dimmed" mt={6} className="measure">
@@ -83,9 +83,10 @@ export default function AskView({ shared, onChanged, build }: { shared: Shared; 
       </div>
 
       {messages.length === 0 && (
-        <Stack gap={6}>
+        <Stack gap={8}>
+          <Text size="sm" c="dimmed">Try one of these</Text>
           {STARTERS.map((s) => (
-            <UnstyledButton key={s} onClick={() => send(s)} p="sm" style={{ border: "1px solid var(--rule)", borderRadius: 6, background: "var(--sheet)" }}>
+            <UnstyledButton key={s} className="starter" onClick={() => send(s)}>
               <Text size="sm">{s}</Text>
             </UnstyledButton>
           ))}
@@ -93,26 +94,26 @@ export default function AskView({ shared, onChanged, build }: { shared: Shared; 
       )}
 
       {messages.map((m, i) => m.role === "user" ? (
-        <Box key={i} className="turn turn-user"><Text size="sm" fw={600} c="dimmed" mb={2}>You</Text><Text>{m.content}</Text></Box>
+        <Box key={i} className="turn turn-user" aria-label="You"><Text>{m.content}</Text></Box>
       ) : (
         <Box key={i} className="turn">
-          <Text size="sm" fw={600} c="dimmed" mb={4}>Editor</Text>
+          <Text size="sm" fw={600} c="moss" mb={6}>Editor</Text>
           {m.steps && m.steps.length > 0 && <Steps steps={m.steps} />}
-          <Text className="turn-reply" c={m.error ? "proof.6" : undefined}>{m.content}</Text>
+          <Text className="turn-reply" c={m.error ? "proof" : undefined}>{m.content}</Text>
         </Box>
       ))}
       {busy && <Group gap="xs"><Loader size="xs" /><Text size="sm" c="dimmed">Working on it</Text></Group>}
       <div ref={end} />
 
-      <Box pos="fixed" bottom={0} left={0} right={0} py="md" px="lg" style={{ background: "linear-gradient(transparent, var(--paper) 30%)" }}>
-        <Stack maw={780} mx="auto" gap={6}>
-          <Group align="flex-end" wrap="nowrap">
+      <Box pos="fixed" bottom={0} left={0} right={0} pb="md" pt="xl" px={{ base: "sm", sm: "lg" }} style={{ background: "linear-gradient(transparent, var(--desk) 40%)" }}>
+        <Stack maw={760} mx="auto" gap={8}>
+          <Group align="flex-end" wrap="nowrap" gap="xs" className="composer">
             <Textarea style={{ flex: 1 }} autosize minRows={1} maxRows={6} placeholder="Ask for a change, or ask about today's paper"
-                      value={input} onChange={(e) => setInput(e.currentTarget.value)} disabled={busy}
+                      aria-label="Message to the editor" value={input} onChange={(e) => setInput(e.currentTarget.value)} disabled={busy}
                       onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), send(input))} />
             <Button leftSection={<IconSend size={15} />} onClick={() => send(input)} disabled={!input.trim() || busy}>Send</Button>
           </Group>
-          <Group justify="space-between">
+          <Group justify="space-between" px="xs">
             <Text size="xs" c="dimmed">Enter sends, Shift+Enter for a new line.{build.state?.running ? " A build is running." : ""}</Text>
             {messages.length > 0 && (
               <Anchor size="xs" c="dimmed" component="button" onClick={() => setMessages([])}>
@@ -143,7 +144,7 @@ function Steps({ steps }: { steps: ChatStep[] }) {
         <Stack gap={4} mt={6} pl={20}>
           {steps.map((s, i) => (
             <Group key={i} gap={8} wrap="nowrap" align="flex-start">
-              <IconTool size={13} style={{ marginTop: 3, flex: "none" }} color={s.ok ? "var(--graphite)" : "var(--mantine-color-proof-6)"} />
+              <IconTool size={13} style={{ marginTop: 3, flex: "none" }} color={s.ok ? "var(--pencil)" : "var(--proof)"} />
               <div>
                 <Text size="xs">{VERB[s.tool] ?? s.tool}{s.ok ? "" : ", failed"}</Text>
                 <Text size="xs" c="dimmed" ff="monospace" lineClamp={2}>{JSON.stringify(s.args)}</Text>

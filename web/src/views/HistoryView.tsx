@@ -48,8 +48,8 @@ export default function HistoryView({ path, onClearPath, onRestored }: { path: s
   }
 
   return (
-    <Stack maw={900} gap="lg">
-      <Group justify="space-between" align="flex-end">
+    <div className="page" style={{ maxWidth: 960 }}>
+      <Group className="page-head" justify="space-between" align="flex-end" gap="md">
         <div>
           <Title order={1}>{path ? `History of ${label(path)}` : "History"}</Title>
           <Text c="dimmed" mt={6} className="measure">
@@ -59,18 +59,19 @@ export default function HistoryView({ path, onClearPath, onRestored }: { path: s
         </div>
         {path && <Button variant="default" onClick={onClearPath}>Show all changes</Button>}
       </Group>
-      {!commits ? <Loader /> : commits.length === 0 ? <Text c="dimmed">Nothing recorded yet.</Text> : (
-        <Timeline bulletSize={12} lineWidth={1} color="ink">
+      <div className="leaf">
+      {!commits ? <Loader /> : commits.length === 0 ? <Text c="dimmed">Nothing recorded yet. Changes appear here a few seconds after you make them.</Text> : (
+        <Timeline bulletSize={12} lineWidth={2}>
           {commits.map((c, i) => (
             <Timeline.Item key={c.commit} title={
-              <UnstyledButton onClick={() => toggle(c)} aria-expanded={open === c.commit}>
-                <Text fw={600}>{c.subject}</Text>
+              <UnstyledButton onClick={() => toggle(c)} aria-expanded={open === c.commit} style={{ borderRadius: 6 }}>
+                <Text fw={600} c={open === c.commit ? "moss" : undefined}>{c.subject}</Text>
               </UnstyledButton>
             }>
-              <Group gap={6} mt={2}>
-                <Text size="xs" c="dimmed">{when(c.date)}</Text>
-                {c.files.slice(0, 5).map((f) => <Badge key={f.path} size="xs" color={f.status === "A" ? "teal" : f.status === "D" ? "proof" : "graphite"} tt="none">{label(f.path)}</Badge>)}
-                {c.files.length > 5 && <Badge size="xs" color="graphite" tt="none">and {c.files.length - 5} more</Badge>}
+              <Group gap={6} mt={4}>
+                <Text size="xs" c="dimmed" className="tnum" mr={4}>{when(c.date)}</Text>
+                {c.files.slice(0, 5).map((f) => <Badge key={f.path} size="sm" fw={500} color={f.status === "A" ? "moss" : f.status === "D" ? "proof" : "pencil"}>{f.status === "A" ? "Added " : f.status === "D" ? "Deleted " : ""}{label(f.path)}</Badge>)}
+                {c.files.length > 5 && <Badge size="sm" fw={500} color="pencil">and {c.files.length - 5} more</Badge>}
               </Group>
               <Collapse in={open === c.commit}>
                 <Stack gap="xs" mt="sm">
@@ -78,13 +79,13 @@ export default function HistoryView({ path, onClearPath, onRestored }: { path: s
                   {(i > 0 || path) && (
                     <Group gap="xs">
                       {c.files.map((f) => (
-                        <Button key={f.path} size="xs" variant="default" leftSection={<IconRestore size={14} />} onClick={() => restore(c, f.path)}>
+                        <Button key={f.path} size="xs" variant="light" leftSection={<IconRestore size={14} />} onClick={() => restore(c, f.path)}>
                           Put {label(f.path)} back to this
                         </Button>
                       ))}
                     </Group>
                   )}
-                  <Box p="sm" style={{ background: "var(--sheet)", border: "1px solid var(--rule)", borderRadius: 6, maxHeight: 420, overflow: "auto" }}>
+                  <Box p="sm" className="well" style={{ maxHeight: 420, overflow: "auto" }}>
                     {diffs[c.commit] === undefined ? <Loader size="xs" /> : <Diff text={diffs[c.commit]} />}
                   </Box>
                 </Stack>
@@ -93,7 +94,8 @@ export default function HistoryView({ path, onClearPath, onRestored }: { path: s
           ))}
         </Timeline>
       )}
-    </Stack>
+      </div>
+    </div>
   );
 }
 

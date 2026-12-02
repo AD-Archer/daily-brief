@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  Accordion, ActionIcon, Badge, Button, Group, MultiSelect, Paper, SegmentedControl, Stack, Switch, Text, Textarea,
+  Accordion, ActionIcon, Button, Group, MultiSelect, SegmentedControl, Stack, Switch, Text, Textarea,
   TextInput, Title, Tooltip,
 } from "@mantine/core";
 import { IconPlugConnected, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
@@ -38,14 +38,16 @@ export default function SourcesView({ s, shared }: { s: SettingsApi; shared: Sha
   }
 
   return (
-    <Stack maw={900} gap="lg">
-      <div>
+    <div className="page" style={{ maxWidth: 960 }}>
+      <div className="page-head">
         <Title order={1}>Sources</Title>
         <Text c="dimmed" mt={6} className="measure">
           The MCP servers your AI sections read from. Choose which of each server's tools are allowed at all; each section
           then picks from these. To keep a secret out of the config, write {"${NAME}"} in a field and it moves to .env.
         </Text>
       </div>
+
+      <div className="leaf">
 
       {Object.entries(servers).map(([n, spec]) => {
         const info = shared.catalog[n];
@@ -63,24 +65,24 @@ export default function SourcesView({ s, shared }: { s: SettingsApi; shared: Sha
           setServer(n, next);
         };
         return (
-          <Paper key={n} withBorder radius="md" p="lg" style={{ background: "var(--sheet)" }}>
-            <Stack gap="md">
-              <Group justify="space-between" wrap="nowrap">
-                <Group gap="sm">
-                  <Title order={3}>{n}</Title>
-                  {info ? (info.ok ? <Badge color="teal" tt="none">Connected, {info.tools.length} tools</Badge>
-                                   : <Tooltip label={info.error} multiline w={340}><Badge color="proof" tt="none">Not connected</Badge></Tooltip>)
-                        : <Badge color="graphite" tt="none">Checking</Badge>}
-                </Group>
-                <Group gap="xs" wrap="nowrap">
-                  <Switch label="On" checked={spec?.enabled !== false} onChange={(e) => setServer(n, setIn(spec, ["enabled"], e.currentTarget.checked ? undefined : false))} />
-                  <Tooltip label="Reconnect and reload its tools"><ActionIcon variant="default" size="lg" loading={busy === n} aria-label="Reconnect" onClick={() => reconnect(n)}><IconRefresh size={16} /></ActionIcon></Tooltip>
-                  <Tooltip label="Remove this source"><ActionIcon variant="default" size="lg" color="proof" aria-label="Remove" onClick={() => confirm(`Remove ${n}?`) && setServer(n, undefined)}><IconTrash size={16} /></ActionIcon></Tooltip>
-                </Group>
+          <section key={n} className="group" aria-label={n}>
+            <div>
+              <h2 className="group-title" style={{ overflowWrap: "anywhere" }}>{n}</h2>
+              <Group gap={8} mt={8} wrap="nowrap">
+                {info ? (info.ok ? <><span className="dot" data-tone="ok" /><Text size="sm" c="dimmed">Connected, {info.tools.length} tools</Text></>
+                                 : <Tooltip label={info.error} multiline w={340}><Group gap={8} wrap="nowrap"><span className="dot" data-tone="bad" /><Text size="sm" c="proof">Not connected</Text></Group></Tooltip>)
+                      : <><span className="dot" /><Text size="sm" c="dimmed">Checking</Text></>}
               </Group>
+              <Group gap={4} mt="sm" wrap="nowrap">
+                <Switch size="sm" mr="xs" label={spec?.enabled !== false ? "On" : "Off"} checked={spec?.enabled !== false} onChange={(e) => setServer(n, setIn(spec, ["enabled"], e.currentTarget.checked ? undefined : false))} />
+                <Tooltip label="Reconnect and reload its tools"><ActionIcon variant="subtle" color="pencil" size="lg" loading={busy === n} aria-label={`Reconnect ${n}`} onClick={() => reconnect(n)}><IconRefresh size={17} /></ActionIcon></Tooltip>
+                <Tooltip label="Remove this source"><ActionIcon variant="subtle" color="pencil" size="lg" aria-label={`Remove ${n}`} onClick={() => confirm(`Remove ${n}?`) && setServer(n, undefined)}><IconTrash size={17} /></ActionIcon></Tooltip>
+              </Group>
+            </div>
+            <Stack gap="md">
 
               <Stack gap={6}>
-                <Text fw={500} size="sm">Allowed tools</Text>
+                <Text fw={500} size="sm">Tools agents may use</Text>
                 <SegmentedControl w="fit-content" size="xs" value={mode} onChange={setMode}
                                   data={[{ value: "all", label: "All of them" }, { value: "only", label: "Only these" }, { value: "except", label: "All except" }]} />
                 {mode !== "all" && (
@@ -97,7 +99,7 @@ export default function SourcesView({ s, shared }: { s: SettingsApi; shared: Sha
                 )}
               </Stack>
 
-              <Accordion variant="contained" radius="sm" defaultValue={info && !info.ok ? "conn" : null}>
+              <Accordion variant="filled" defaultValue={info && !info.ok ? "conn" : null}>
                 <Accordion.Item value="conn">
                   <Accordion.Control icon={<IconPlugConnected size={16} />}>Connection</Accordion.Control>
                   <Accordion.Panel>
@@ -127,19 +129,23 @@ export default function SourcesView({ s, shared }: { s: SettingsApi; shared: Sha
                 </Accordion.Item>
               </Accordion>
             </Stack>
-          </Paper>
+          </section>
         );
       })}
 
-      <Paper withBorder radius="md" p="lg" style={{ background: "var(--sheet)" }}>
-        <Text fw={600} mb="xs">Add a source</Text>
-        <Group wrap="nowrap">
-          <TextInput style={{ flex: 1 }} placeholder="A name, or paste the server's URL" value={name} onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
-          <Button leftSection={<IconPlus size={15} />} disabled={!name.trim()} onClick={add}>Add source</Button>
-        </Group>
-        <Text size="xs" c="dimmed" mt="xs">Weather and RSS are built in and need no source.</Text>
-      </Paper>
-    </Stack>
+        <section className="group">
+          <div>
+            <h2 className="group-title">Add a source</h2>
+            <p className="group-note">Weather and RSS are built in and need no source.</p>
+          </div>
+          <Group wrap="wrap" gap="sm">
+            <TextInput style={{ flex: "1 1 240px" }} aria-label="New source" placeholder="A name, or paste the server's URL" value={name}
+                       onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+            <Button leftSection={<IconPlus size={15} />} disabled={!name.trim()} onClick={add}>Add source</Button>
+          </Group>
+        </section>
+      </div>
+    </div>
   );
 }
 
@@ -151,12 +157,12 @@ function Pairs({ label, values, onChange }: { label: string; values: Record<stri
       {Object.entries(values).map(([key, v]) => (
         <Group key={key} align="flex-end" wrap="nowrap">
           <div style={{ flex: 1 }}><EnvField label={key} mono value={v} onChange={(nv) => onChange({ ...values, [key]: nv })} /></div>
-          <ActionIcon variant="subtle" color="graphite" size="lg" aria-label={`Remove ${key}`} onClick={() => { const c = { ...values }; delete c[key]; onChange(c); }}><IconTrash size={16} /></ActionIcon>
+          <ActionIcon variant="subtle" color="pencil" size="lg" aria-label={`Remove ${key}`} onClick={() => { const c = { ...values }; delete c[key]; onChange(c); }}><IconTrash size={16} /></ActionIcon>
         </Group>
       ))}
       <Group wrap="nowrap">
-        <TextInput placeholder={label === "Headers" ? "Authorization" : "NAME"} value={k} onChange={(e) => setK(e.currentTarget.value)} styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }} />
-        <Button variant="default" size="sm" disabled={!k.trim() || k in values} onClick={() => (onChange({ ...values, [k.trim()]: "" }), setK(""))}>Add {label === "Headers" ? "header" : "variable"}</Button>
+        <TextInput style={{ flex: 1, minWidth: 0 }} aria-label={`New ${label === "Headers" ? "header" : "variable"} name`} placeholder={label === "Headers" ? "Authorization" : "NAME"} value={k} onChange={(e) => setK(e.currentTarget.value)} styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }} />
+        <Button variant="default" size="sm" style={{ flex: "none" }} disabled={!k.trim() || k in values} onClick={() => (onChange({ ...values, [k.trim()]: "" }), setK(""))}>Add {label === "Headers" ? "header" : "variable"}</Button>
       </Group>
     </Stack>
   );
