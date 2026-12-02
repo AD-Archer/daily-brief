@@ -31,7 +31,7 @@ def new_http() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": USER_AGENT})
 
 
-def _process(data: bytes, max_width: int) -> bytes:
+def _process(data: bytes, max_width: int, crop: bool = True) -> bytes:
     im = Image.open(BytesIO(data))
     im = ImageOps.exif_transpose(im)
     if im.mode in ("RGBA", "LA", "P"):
@@ -40,9 +40,9 @@ def _process(data: bytes, max_width: int) -> bytes:
         im = bg
     im = im.convert("L")
     # A tall portrait would fill a whole e-reader screen: keep at most 5:4 (height:width), cropping
-    # a little more from the bottom than the top so faces stay in frame.
+    # a little more from the bottom than the top so faces stay in frame. Comics are never cropped.
     tallest = round(im.width * 1.25)
-    if im.height > tallest:
+    if crop and im.height > tallest:
         top = round((im.height - tallest) * 0.3)
         im = im.crop((0, top, im.width, top + tallest))
     if im.width > max_width:
@@ -64,10 +64,11 @@ class ImageStore:
         cache_dir.mkdir(parents=True, exist_ok=True)
         out_dir.mkdir(parents=True, exist_ok=True)
 
-    async def from_url(self, url: str) -> str | None:
+    async def from_url(self, url: str, crop: bool = True) -> str | None:
+        """Download, greyscale and resize an image. `crop=False` keeps tall images whole (comic strips)."""
         if not url or not url.startswith(("http://", "https://")):
             return None
-        name = hashlib.sha1(url.encode()).hexdigest()[:16] + ".jpg"
+        name = hashlib.sha1((url if crop else f"full:{url}").encode()).hexdigest()[:16] + ".jpg"
         cached = self.cache_dir / name
         try:
             if not cached.exists():
@@ -75,11 +76,19 @@ class ImageStore:
                 r.raise_for_status()
                 if not r.headers.get("content-type", "").startswith("image/"):
                     return None
-                cached.write_bytes(await asyncio.to_thread(_process, r.content, self.max_width))
+                cached.write_bytes(await asyncio.to_thread(_process, r.content, self.max_width, crop))
             shutil.copy(cached, self.out_dir / name)
             return f"img/{name}"
         except Exception:  # noqa: BLE001 - a missing photo never breaks the paper
             return None
+
+    def save(self, data: bytes, prefix: str = "chart", ext: str = "jpg") -> str:
+        """Store an image made locally (e.g. a chart) next to the edition; returns "img/<prefix>-<hash>.<ext>".
+
+        Charts are named "chart-…" so renderers can tell them from photos."""
+        name = f"{prefix}-{hashlib.sha1(data).hexdigest()[:16]}.{ext}"
+        (self.out_dir / name).write_bytes(data)
+        return f"img/{name}"
 
     def width(self, rel: str) -> int:
         try:
