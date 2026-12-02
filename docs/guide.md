@@ -145,9 +145,11 @@ port 8080 (`PORT` in `.env` changes the host port). Everything the paper keeps (
 `output/` and the editor's `.env`) lives in the named volume `paper` at `/paper`. The `.env` next to the compose file
 is passed in, and values saved in the editor go to `/paper/.env` and win over it. The health check calls `/api/health`.
 
-**Releases**: every push to `main` publishes `:main` and `:sha-<commit>` after the tests pass. Bumping `version` in
-`pyproject.toml` makes that push also tag `vX.Y.Z`, publish `:X.Y.Z`, `:X.Y` and `:latest`, and create a GitHub
-release (pushing a `v*` tag by hand does the same). To build locally: `docker build -t ghcr.io/ad-archer/daily-brief:latest .`
+**Releases**: every push to `main` runs the tests, then builds a new image (`:latest`, `:main`, `:sha-<commit>`,
+`:X.Y.Z`, `:X.Y`) and creates a GitHub release `vX.Y.Z` with a pinned compose file. Each push gets the next patch
+version (0.1.0, 0.1.1, …); change `version` in `pyproject.toml` to start a new minor or major (e.g. `0.2.0`). Servers
+on `:latest` pick it up with `docker compose pull && docker compose up -d`. To build locally:
+`docker build -t ghcr.io/ad-archer/daily-brief:latest .`
 
 The UI's source is in `web/`. Build it once with `cd web && npm install && npm run build` (output goes to
 `src/daily_brief/webui/dist`). For UI development, run `daily-brief serve` and `npm run dev` (Vite on :5173 proxies

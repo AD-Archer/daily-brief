@@ -40,7 +40,8 @@ uv run daily-brief serve        # paper at http://localhost:8080, editor at /set
 
 ## Deploy on a server
 
-Images are published to `ghcr.io/ad-archer/daily-brief` (amd64 and arm64), and each
+Every push to `main` publishes a new image to `ghcr.io/ad-archer/daily-brief` (amd64 and arm64) and a new
+release; each
 [release](https://github.com/AD-Archer/daily-breif/releases) attaches this compose file pinned to its version. Save it
 as `docker-compose.yml` next to a `.env` copied from [`.env.example`](.env.example), then run `docker compose up -d`.
 

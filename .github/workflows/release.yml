@@ -1,9 +1,10 @@
 name: Release
 
-# Every push to main publishes ghcr.io/<owner>/daily-brief:main (and :sha-<short>).
-# When pyproject.toml's version has no tag yet, that push also tags vX.Y.Z, publishes :X.Y.Z, :X.Y and :latest,
-# and creates a GitHub release with a ready-to-run docker-compose.yml pinned to that version.
-# Pushing a v* tag by hand does the same for that tag.
+# Every push to main (after the checks pass) builds a new image and a new release:
+#   ghcr.io/<owner>/daily-brief:latest, :main, :sha-<short>, :X.Y.Z and :X.Y
+#   a vX.Y.Z tag and a GitHub release with a docker-compose.yml pinned to that version.
+# The version is pyproject.toml's if it has no tag yet (bump it there for a new major/minor), otherwise the next
+# patch after the newest vX.Y.* tag. Pushing a v* tag by hand releases that tag.
 
 on:
   push:
@@ -11,8 +12,9 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# One release at a time, so two quick pushes get consecutive versions instead of the same one.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 permissions:
@@ -37,11 +39,17 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             version="${GITHUB_REF_NAME#v}"
-            release=true
           else
-            version=$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)
-            if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then release=false; else release=true; fi
+            base=$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)
+            if ! git rev-parse -q --verify "refs/tags/v$base" >/dev/null; then
+              version="$base"
+            else
+              mm="${base%.*}"
+              last=$(git tag -l "v$mm.*" | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+              version="$mm.$(( ${last##*.} + 1 ))"
+            fi
           fi
+          if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_REF" == refs/heads/main ]]; then release=true; else release=false; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/daily-brief" >> "$GITHUB_OUTPUT"
