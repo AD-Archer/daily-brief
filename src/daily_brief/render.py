@@ -219,6 +219,7 @@ def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path, 
     """EPUB 3 with an EPUB 2 NCX and guide, so Kindle (via Send to Kindle), Kobo, Boox and KOReader all find
     the cover, the table of contents and where reading starts."""
     book = epub.EpubBook()
+    # The project was once called kindle-update; the id stays so e-readers don't see old editions as new books.
     book.set_identifier(f"kindle-update-{ed.date}")
     book.set_title(f"{ed.title}: {ctx['date_long']}")
     book.set_language(lang)

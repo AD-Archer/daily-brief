@@ -79,7 +79,7 @@ def available_generators(project_root: Path | None = None) -> dict[str, ModuleTy
         for path in sorted(user_dir.glob("*.py")):
             if path.name.startswith("_"):
                 continue
-            spec = importlib.util.spec_from_file_location(f"kindle_update_user_generators.{path.stem}", path)
+            spec = importlib.util.spec_from_file_location(f"daily_brief_user_generators.{path.stem}", path)
             if spec and spec.loader:
                 mod = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(mod)

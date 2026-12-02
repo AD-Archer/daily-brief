@@ -1,8 +1,8 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from kindle_update.schedule import next_run, parse
-from kindle_update.travelplan import plan_from
+from daily_brief.schedule import next_run, parse
+from daily_brief.travelplan import plan_from
 
 NY, DUB = ZoneInfo("America/New_York"), ZoneInfo("Europe/Dublin")
 ITIN = {

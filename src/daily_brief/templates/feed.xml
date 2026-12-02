@@ -9,6 +9,7 @@
   <item>
     <title>{{ e.date }}: {{ e.headline }}</title>
     <link>{{ base }}/editions/{{ e.date }}.html</link>
+    {#- The guid keeps the project's old name (kindle-update) so feed readers don't repeat every edition. #}
     <guid isPermaLink="false">kindle-update-{{ e.date }}</guid>
     <pubDate>{{ e.rfc822 }}</pubDate>
     <description>{{ e.dek }}</description>

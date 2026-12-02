@@ -3,8 +3,8 @@ from datetime import date, timedelta
 
 import pytest
 
-from kindle_update import db_backups
-from kindle_update.store import Store
+from daily_brief import db_backups
+from daily_brief.store import Store
 
 
 def touch_dailies(folder, start: date, days: int):

@@ -116,7 +116,7 @@ export default function SettingsView({ s }: { s: SettingsApi }) {
               {`claude mcp add --transport http daily-brief ${base}/mcp/`}
             </Code>
             <Text size="xs" c="dimmed">
-              If ADMIN_TOKEN is set, add {`--header "Authorization: Bearer YOUR_TOKEN"`}. Locally, kindle-update mcp serves the same tools over stdio.
+              If ADMIN_TOKEN is set, add {`--header "Authorization: Bearer YOUR_TOKEN"`}. Locally, daily-brief mcp serves the same tools over stdio.
             </Text>
           </Stack>
         </section>

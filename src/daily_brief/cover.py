@@ -1,6 +1,6 @@
 """The EPUB cover: the day's front page in greyscale, as the e-reader library shows it.
 
-Set in the bundled Literata (SIL OFL, src/kindle_update/fonts/), so it looks the same on a Mac, in a container
+Set in the bundled Literata (SIL OFL, src/daily_brief/fonts/), so it looks the same on a Mac, in a container
 and anywhere else. Laid out to survive a thumbnail: the nameplate reads at 120px wide, the photo carries the
 day, and the date, headline and the edition's pages read at full size.
 """

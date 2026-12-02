@@ -11,4 +11,4 @@ output/
 secrets/
 sections/
 web/node_modules
-src/kindle_update/webui/dist
+src/daily_brief/webui/dist

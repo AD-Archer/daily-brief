@@ -24,7 +24,7 @@ import httpx
 # Set by the newsroom to <project>/data/cache; None falls back to ./data/cache.
 CACHE_DIR: Path | None = None
 SEARCH_TTL = 24 * 3600
-USER_AGENT = "kindle-update/0.1 (self-hosted e-reader newspaper; personal daily digest)"
+USER_AGENT = "daily-brief/0.1 (self-hosted e-reader newspaper; personal daily digest)"
 DDG_URL = "https://html.duckduckgo.com/html/"
 
 _WMO = {
@@ -71,7 +71,7 @@ async def get_weather(location: str, days: int = 7, units: str = "fahrenheit") -
 
 
 async def read_rss(url: str, limit: int = 8, max_age_hours: int = 48) -> str:
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": "kindle-update/0.1"}) as http:
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": "daily-brief/0.1"}) as http:
         text = (await http.get(url)).text
     feed = feedparser.parse(text)
     cutoff = time.time() - max_age_hours * 3600

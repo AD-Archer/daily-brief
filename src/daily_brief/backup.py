@@ -194,13 +194,13 @@ def first_run(store: Store, root: Path, config_file: Path | None = None,
         log(f"[store] Imported into {store.path}: " + ", ".join(f"{k} {v}" for k, v in imported.items()))
     if imported and store.path.parent.parent == Path(root).resolve():
         log("[store] The old files (config.yaml, sections/, data/editions/, data/state/, data/history.git) are no "
-            "longer read and can be removed. Back up with `kindle-update export DIR`.")
+            "longer read and can be removed. Back up with `daily-brief export DIR`.")
     if seeded:
         log(f"[store] Started a new paper in {store.path} with example " + " and ".join(seeded) + ".")
 
 
 def export_files(store: Store, dest: Path) -> dict[str, int]:
-    """Write everything out as plain files (re-importable with `kindle-update import-files`)."""
+    """Write everything out as plain files (re-importable with `daily-brief import-files`)."""
     dest = Path(dest)
     if dest.exists() and any(dest.iterdir()):
         raise ValueError(f"{dest} is not empty")

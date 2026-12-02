@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from kindle_update.schedule import ScheduleError, last_due, next_run, occurrences, parse
+from daily_brief.schedule import ScheduleError, last_due, next_run, occurrences, parse
 
 NY = ZoneInfo("America/New_York")
 DUB = ZoneInfo("Europe/Dublin")

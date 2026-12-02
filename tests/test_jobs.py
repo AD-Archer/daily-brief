@@ -4,8 +4,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from kindle_update.jobs import JobBusy, JobManager, JobSpec
-from kindle_update.settings import SettingsStore
+from daily_brief.jobs import JobBusy, JobManager, JobSpec
+from daily_brief.settings import SettingsStore
 
 NY = ZoneInfo("America/New_York")
 

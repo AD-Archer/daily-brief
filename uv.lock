@@ -524,6 +524,55 @@ wheels = [
 ]
 
 [[package]]
+name = "daily-brief"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "ebooklib" },
+    { name = "feedparser" },
+    { name = "httpx" },
+    { name = "jinja2" },
+    { name = "markdown" },
+    { name = "mcp" },
+    { name = "openai" },
+    { name = "pillow" },
+    { name = "python-dotenv" },
+    { name = "pyyaml" },
+    { name = "ruamel-yaml" },
+    { name = "starlette" },
+    { name = "trafilatura" },
+    { name = "uvicorn" },
+    { name = "weasyprint" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "ebooklib", specifier = ">=0.18" },
+    { name = "feedparser", specifier = ">=6" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "jinja2", specifier = ">=3.1" },
+    { name = "markdown", specifier = ">=3.6" },
+    { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "openai", specifier = ">=1.40" },
+    { name = "pillow", specifier = ">=10.1" },
+    { name = "python-dotenv", specifier = ">=1" },
+    { name = "pyyaml", specifier = ">=6" },
+    { name = "ruamel-yaml", specifier = ">=0.18" },
+    { name = "starlette", specifier = ">=0.40" },
+    { name = "trafilatura", specifier = ">=1.12" },
+    { name = "uvicorn", specifier = ">=0.30" },
+    { name = "weasyprint", specifier = ">=70.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.2.0" }]
+
+[[package]]
 name = "dateparser"
 version = "1.5.1"
 source = { registry = "https://pypi.org/simple" }
@@ -910,55 +959,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/19/74/a633ee74eb36c44aa
 wheels = [
     { url = "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl", hash = "sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe", size = 18437, upload-time = "2025-09-08T01:34:57.871Z" },
 ]
-
-[[package]]
-name = "kindle-update"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "ebooklib" },
-    { name = "feedparser" },
-    { name = "httpx" },
-    { name = "jinja2" },
-    { name = "markdown" },
-    { name = "mcp" },
-    { name = "openai" },
-    { name = "pillow" },
-    { name = "python-dotenv" },
-    { name = "pyyaml" },
-    { name = "ruamel-yaml" },
-    { name = "starlette" },
-    { name = "trafilatura" },
-    { name = "uvicorn" },
-    { name = "weasyprint" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "ebooklib", specifier = ">=0.18" },
-    { name = "feedparser", specifier = ">=6" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "jinja2", specifier = ">=3.1" },
-    { name = "markdown", specifier = ">=3.6" },
-    { name = "mcp", specifier = ">=2.3,<3" },
-    { name = "openai", specifier = ">=1.40" },
-    { name = "pillow", specifier = ">=10.1" },
-    { name = "python-dotenv", specifier = ">=1" },
-    { name = "pyyaml", specifier = ">=6" },
-    { name = "ruamel-yaml", specifier = ">=0.18" },
-    { name = "starlette", specifier = ">=0.40" },
-    { name = "trafilatura", specifier = ">=1.12" },
-    { name = "uvicorn", specifier = ">=0.30" },
-    { name = "weasyprint", specifier = ">=70.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.2.0" }]
 
 [[package]]
 name = "lxml"

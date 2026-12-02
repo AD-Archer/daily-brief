@@ -4,10 +4,10 @@ import subprocess
 
 import pytest
 
-from kindle_update.backup import export_files, first_run, import_files
-from kindle_update.history import AutoCommitter, ContentHistory
-from kindle_update.settings import SettingsStore
-from kindle_update.store import Store, StaleWrite, open_store
+from daily_brief.backup import export_files, first_run, import_files
+from daily_brief.history import AutoCommitter, ContentHistory
+from daily_brief.settings import SettingsStore
+from daily_brief.store import Store, StaleWrite, open_store
 
 
 @pytest.fixture

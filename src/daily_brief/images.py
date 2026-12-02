@@ -19,7 +19,7 @@ from urllib.parse import quote
 import httpx
 from PIL import Image, ImageOps
 
-USER_AGENT = "kindle-update/0.1 (self-hosted e-reader newspaper)"
+USER_AGENT = "daily-brief/0.1 (self-hosted e-reader newspaper)"
 _IMG_EXT = re.compile(r"\.(png|jpe?g|gif|webp)$", re.I)
 _OG_RE = re.compile(
     r"""<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']"""

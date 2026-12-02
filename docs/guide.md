@@ -6,24 +6,24 @@ The full reference. The [README](../README.md) has the short version.
 
 Everything you write or configure (settings, sections, pages, the travel itinerary, built editions, generator state
 and the version history) lives in one SQLite file, **`data/paper.db`**. Secrets stay in `.env`; settings refer to
-them as `${VAR}`. `output/` only holds rendered files and can be rebuilt with `kindle-update render`.
+them as `${VAR}`. `output/` only holds rendered files and can be rebuilt with `daily-brief render`.
 
 - **First start**: if the database is empty, it imports an existing `config.yaml`, `sections/`, `data/editions/`,
   `data/state/` and the old `data/history.git` (history included). Those files are left in place but no longer read.
-  With nothing to import, a new paper starts from the examples in `src/kindle_update/seed/`.
+  With nothing to import, a new paper starts from the examples in `src/daily_brief/seed/`.
 - **Backup**: the server snapshots the database every night (the `backup` job, default `every day at 3:00`) to
   `data/backups/paper-YYYY-MM-DD.db` with SQLite's online backup, keeping 14 daily and 8 weekly snapshots.
-  `GET /api/backups` lists them, `POST /api/backups` takes one now. `kindle-update export DIR` writes everything out
+  `GET /api/backups` lists them, `POST /api/backups` takes one now. `daily-brief export DIR` writes everything out
   as plain files (YAML/Markdown/JSON, history as `data/history.jsonl`); `GET /api/export` returns the same as a zip,
   and the `export` job writes one to `data/backups/exports/`.
 - **Restore**: `POST /api/backups/restore {"name": "paper-2026-12-01.db"}` swaps in a snapshot while the server
   runs (the current database is snapshotted first as `…-pre-restore.db`; job tokens stay as they are now).
-  `kindle-update import-files DIR` loads an export (or the old file layout) into an empty database; add `--replace`
+  `daily-brief import-files DIR` loads an export (or the old file layout) into an empty database; add `--replace`
   to wipe the current one first.
 
 ## Settings UI
 
-`kindle-update serve` also hosts a React control room at **`/settings/`**:
+`daily-brief serve` also hosts a React control room at **`/settings/`**:
 
 - **Preview**: build today's edition, watch the agent log live, and view it as the e-reader (EPUB styling) or web version
   at Kindle / Paperwhite / phone sizes. Download the EPUB or send it to your Kindle.
@@ -45,7 +45,7 @@ fix or ignore; weather follows it. **Ask**: chat with an editor agent that chang
 
 ```sh
 claude mcp add --transport http daily-brief http://<server>:8080/mcp/      # add --header "Authorization: Bearer …" if ADMIN_TOKEN is set
-# or locally over stdio:  kindle-update mcp
+# or locally over stdio:  daily-brief mcp
 ```
 
 Models can be split by job (AI model tab): reporters, front-page editor, section designer, and a small/cheap model
@@ -141,12 +141,12 @@ named volume `paper` at `/paper`. Set `TZ` and the `LLM_*` values in `docker-com
 values saved in the editor go to `/paper/.env` and win over those. The health check calls `/api/health`.
 
 The UI's source is in `web/`. Build it once with `cd web && npm install && npm run build` (output goes to
-`src/kindle_update/webui/dist`). For UI development, run `kindle-update serve` and `npm run dev` (Vite on :5173 proxies
+`src/daily_brief/webui/dist`). For UI development, run `daily-brief serve` and `npm run dev` (Vite on :5173 proxies
 to :8080).
 
 On the e-reader:
 - **KOReader**: add an OPDS catalog pointing at `http://<server>:8080/opds.xml`, or use the RSS feed `feed.xml`.
-- **Kindle (stock)**: `kindle-update build --send` emails the EPUB to your `@kindle.com` address
+- **Kindle (stock)**: `daily-brief build --send` emails the EPUB to your `@kindle.com` address
   (add the SMTP sender to Amazon's *Approved Personal Document E-mail List*). Scheduled builds send it
   automatically when delivery is on.
 
@@ -161,7 +161,7 @@ On the e-reader:
 |--------|-------|
 | `DATE.html` | The web edition (laptop and phone). |
 | `DATE.epub` | E-readers. Photos are greyscale JPEG; the reader's own font and size win. |
-| `DATE.cover.jpg` | The day's front page as a cover (also the OPDS thumbnail). Set in Literata, bundled in `src/kindle_update/fonts/` (SIL OFL). |
+| `DATE.cover.jpg` | The day's front page as a cover (also the OPDS thumbnail). Set in Literata, bundled in `src/daily_brief/fonts/` (SIL OFL). |
 | `DATE.pdf` | Printing. `paper.pdf: letter` (default, two columns), `a5`, or `off`. Running header with the paper's name and date, page numbers, a contents list with page numbers. |
 
 `paper.language` (default `en`) sets the EPUB's and PDF's language.
@@ -194,7 +194,7 @@ skipped (a warning in the log) and everything else is still built.
 | A weekday-only page          | `days: weekdays` on the page; `lead_on: weekends` puts a page first then |
 | A section only when relevant | `when: {trip_within_days: 7}` (see below); no tokens spent when false  |
 | Always rewrite a section     | `reuse_if_unchanged: false` (or `build --fresh` for one build)         |
-| Change the look              | `src/kindle_update/templates/` (`style.css` web, `epub.css` e-reader, `print.css` PDF); the cover in `cover.py` |
+| Change the look              | `src/daily_brief/templates/` (`style.css` web, `epub.css` e-reader, `print.css` PDF); the cover in `cover.py` |
 
 ### Sections that run only when they matter
 
@@ -212,9 +212,9 @@ The build log says why: `[60-trip] skipped: no trip within 7 days`. Combine with
 
 ### Ready-made sections
 
-`kindle-update add-recipes` adds any of these that the paper doesn't have yet (pages are created when missing;
+`daily-brief add-recipes` adds any of these that the paper doesn't have yet (pages are created when missing;
 existing sections are never overwritten, so it is safe to run again). `--list` shows them, and names pick some:
-`kindle-update add-recipes puzzle comics`. The Ask chat and MCP clients can do the same with `list_recipes` /
+`daily-brief add-recipes puzzle comics`. The Ask chat and MCP clients can do the same with `list_recipes` /
 `add_recipe`.
 
 | Recipe              | Page               | Runs                          | Written by                          |

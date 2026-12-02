@@ -5,9 +5,9 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from kindle_update import auth
-from kindle_update.store import Store
-from kindle_update.web import AdminAuth
+from daily_brief import auth
+from daily_brief.store import Store
+from daily_brief.web import AdminAuth
 
 
 @pytest.fixture
@@ -105,7 +105,7 @@ def test_middleware(store, admin):
 
 
 def test_job_tokens_work_for_clipping_links(store, admin):
-    from kindle_update.intake import TokenAliases
+    from daily_brief.intake import TokenAliases
 
     async def ok(_):
         return JSONResponse({"ok": True})

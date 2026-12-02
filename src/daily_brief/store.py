@@ -15,7 +15,7 @@ History works on "virtual paths" that mirror the old file layout ("config.yaml",
 "sections/pages.yaml", "sections/itinerary.yaml"), each with a readable text serialization, so diffs read like files.
 
 Every call opens its own short connection (WAL mode, busy timeout), so the store is safe to use from threads and
-from several processes at once (the web server and `kindle-update mcp`).
+from several processes at once (the web server and `daily-brief mcp`).
 """
 
 from __future__ import annotations

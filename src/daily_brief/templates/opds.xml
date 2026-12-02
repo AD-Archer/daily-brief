@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog" xmlns:dc="http://purl.org/dc/terms/">
+  {#- Ids keep the project's old name (kindle-update) so readers don't re-download every edition. #}
   <id>urn:kindle-update:catalog</id>
   <title>{{ title }}</title>
   <updated>{{ updated }}</updated>

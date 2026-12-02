@@ -3,11 +3,11 @@ from io import BytesIO
 
 from PIL import Image
 
-from kindle_update.cover import make_cover
-from kindle_update.images import ereader_jpeg
-from kindle_update.models import Card, Edition
-from kindle_update.pdf import css_string, pdf_size
-from kindle_update.render import render_edition, section_view
+from daily_brief.cover import make_cover
+from daily_brief.images import ereader_jpeg
+from daily_brief.models import Card, Edition
+from daily_brief.pdf import css_string, pdf_size
+from daily_brief.render import render_edition, section_view
 
 
 def card(title, status="", priority=2, **kw):

@@ -1,14 +1,14 @@
-"""kindle-update CLI.
+"""daily-brief CLI.
 
-  kindle-update build [--only work,world] [--send] [--fresh]
+  daily-brief build [--only work,world] [--send] [--fresh]
                                                      research + write + render today's edition
-  kindle-update render [--date YYYY-MM-DD]           re-render a saved edition (no AI calls)
-  kindle-update tools                                connect to MCP servers and list their tools
-  kindle-update serve [--port 8080]                  serve the paper + settings UI (/settings/)
-  kindle-update send [--date YYYY-MM-DD]             email an edition's EPUB to your Kindle
-  kindle-update export DIR                           write all content, settings and history out as plain files
-  kindle-update import-files [DIR] [--replace]       load plain files (an export, or the old layout) into the database
-  kindle-update add-recipes [NAME...] [--list]       add ready-made sections (trip briefing, meeting prep, puzzles...)
+  daily-brief render [--date YYYY-MM-DD]           re-render a saved edition (no AI calls)
+  daily-brief tools                                connect to MCP servers and list their tools
+  daily-brief serve [--port 8080]                  serve the paper + settings UI (/settings/)
+  daily-brief send [--date YYYY-MM-DD]             email an edition's EPUB to your Kindle
+  daily-brief export DIR                           write all content, settings and history out as plain files
+  daily-brief import-files [DIR] [--replace]       load plain files (an export, or the old layout) into the database
+  daily-brief add-recipes [NAME...] [--list]       add ready-made sections (trip briefing, meeting prep, puzzles...)
 
 Everything lives in data/paper.db next to the config path's folder (the project root).
 """
@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> None:
     import logging
 
     logging.getLogger("mcp").setLevel(logging.ERROR)  # e.g. harmless "Session termination failed: 202"
-    p = argparse.ArgumentParser(prog="kindle-update", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(prog="daily-brief", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-c", "--config", default="config.yaml")
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")

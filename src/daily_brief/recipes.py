@@ -1,6 +1,6 @@
 """Ready-made sections ("recipes") that can be added to a paper in one go, each with its page.
 
-`kindle-update add-recipes [names...]` and the paper MCP's `add_recipe` add any that are missing. A recipe is never
+`daily-brief add-recipes [names...]` and the paper MCP's `add_recipe` add any that are missing. A recipe is never
 added over an existing section with the same slug, or over one created from the same recipe (meta `recipe:`), so
 running it again changes nothing. Pages a recipe needs are created (appended) when missing; existing pages are left
 alone.

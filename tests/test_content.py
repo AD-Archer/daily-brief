@@ -10,19 +10,19 @@ from zoneinfo import ZoneInfo
 import pytest
 from PIL import Image
 
-from kindle_update import charts
-from kindle_update.generators import GeneratorState, puzzle
-from kindle_update.generators.comics import strip_from_entry
-from kindle_update.generators.events import choose, parse_jsonld_events, parse_sevendays, where_each_day
-from kindle_update.generators.money_month import budget_rows, last_month, tidy
-from kindle_update.generators.phantom import queue_flow
-from kindle_update.generators.sports import record_trend
-from kindle_update.generators.trip import journeys, next_stay, parse_flights
-from kindle_update.generators.watch import clean, pick_film
-from kindle_update.generators.week import _queue_at, change, money, weeks
-from kindle_update.recipes import RECIPES, add_recipes, list_recipes
-from kindle_update.settings import SettingsStore
-from kindle_update.store import Store
+from daily_brief import charts
+from daily_brief.generators import GeneratorState, puzzle
+from daily_brief.generators.comics import strip_from_entry
+from daily_brief.generators.events import choose, parse_jsonld_events, parse_sevendays, where_each_day
+from daily_brief.generators.money_month import budget_rows, last_month, tidy
+from daily_brief.generators.phantom import queue_flow
+from daily_brief.generators.sports import record_trend
+from daily_brief.generators.trip import journeys, next_stay, parse_flights
+from daily_brief.generators.watch import clean, pick_film
+from daily_brief.generators.week import _queue_at, change, money, weeks
+from daily_brief.recipes import RECIPES, add_recipes, list_recipes
+from daily_brief.settings import SettingsStore
+from daily_brief.store import Store
 
 TZ = ZoneInfo("America/New_York")
 
@@ -79,7 +79,7 @@ def test_cryptogram_is_a_derangement_of_the_quote():
 
 
 def test_puzzle_prints_the_previous_editions_answers(tmp_path):
-    from kindle_update.generators import GeneratorContext
+    from daily_brief.generators import GeneratorContext
 
     store = Store(tmp_path / "paper.db")
 
@@ -146,8 +146,8 @@ def test_recipes_are_added_once_and_never_overwrite(tmp_path):
 
 
 def test_recipes_are_valid_sections(tmp_path):
-    from kindle_update.conditions import parse_days, validate
-    from kindle_update.generators import available_generators
+    from daily_brief.conditions import parse_days, validate
+    from daily_brief.generators import available_generators
 
     gens = available_generators()
     for r in RECIPES:
@@ -295,7 +295,7 @@ def test_watch_picks_vary_by_day_and_skip_recent():
 
 
 def test_hero_skips_charts_and_uncropped_images():
-    from kindle_update.models import Card, Edition
+    from daily_brief.models import Card, Edition
     ed = Edition(date="2026-12-02", title="T", headline="H", cards=[
         Card(section="Work", title="chart", image="img/chart-abc.jpg", priority=1),
         Card(section="Back", title="strip", image="img/full-abc.jpg", priority=1),

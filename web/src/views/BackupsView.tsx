@@ -119,7 +119,7 @@ export default function BackupsView({ onRestored }: { onRestored: () => void }) 
             <Button variant="default" leftSection={busy === "export" ? <Loader size={14} /> : <IconDownload size={16} />} disabled={!!busy} onClick={exportFiles}>
               {busy === "export" ? "Preparing" : "Download export"}
             </Button>
-            <Text size="xs" c="dimmed">Load it again with <Code>kindle-update import-files DIR</Code>.</Text>
+            <Text size="xs" c="dimmed">Load it again with <Code>daily-brief import-files DIR</Code>.</Text>
           </Stack>
         </section>
       </div>

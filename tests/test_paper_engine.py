@@ -4,17 +4,17 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from kindle_update import intake
-from kindle_update.builtin_tools import parse_ddg
-from kindle_update.conditions import ConditionContext, days_match, evaluate, parse_days, real_meetings, validate
-from kindle_update.editor import load_pages, load_sections, pages_for_day
-from kindle_update.generators import GeneratorState
-from kindle_update.generators.clippings import build as build_clippings, cap_words
-from kindle_update.health import summarize
-from kindle_update.markers import compare, mark_changes
-from kindle_update.models import Card, Edition
-from kindle_update.reuse import config_hash, dated_args, digest, record, replay
-from kindle_update.store import Store
+from daily_brief import intake
+from daily_brief.builtin_tools import parse_ddg
+from daily_brief.conditions import ConditionContext, days_match, evaluate, parse_days, real_meetings, validate
+from daily_brief.editor import load_pages, load_sections, pages_for_day
+from daily_brief.generators import GeneratorState
+from daily_brief.generators.clippings import build as build_clippings, cap_words
+from daily_brief.health import summarize
+from daily_brief.markers import compare, mark_changes
+from daily_brief.models import Card, Edition
+from daily_brief.reuse import config_hash, dated_args, digest, record, replay
+from daily_brief.store import Store
 
 TZ = ZoneInfo("America/New_York")
 WED = datetime(2026, 12, 2, 6, 30, tzinfo=TZ)
@@ -130,7 +130,7 @@ def test_sections_and_pages_load_days(store):
 
 
 def test_front_page_note_knows_weekends():
-    from kindle_update.editor import _weekly_note
+    from daily_brief.editor import _weekly_note
 
     assert "weekend" in _weekly_note(SAT) and "weekday" in _weekly_note(WED)
 
@@ -164,7 +164,7 @@ def test_replay_detects_changes():
 
 
 def test_result_digest_ignores_volatile_fields():
-    from kindle_update.reuse import result_digest
+    from daily_brief.reuse import result_digest
 
     a = '{"generated_at": "2026-12-02T07:41:49Z", "stats": {"ships": 4}}'
     b = '{"generated_at": "2026-12-02T07:41:53Z", "stats": {"ships": 4}}'

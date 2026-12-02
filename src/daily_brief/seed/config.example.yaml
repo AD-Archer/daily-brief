@@ -1,4 +1,4 @@
-# kindle-update settings. A fresh paper starts from this file; afterwards edit them in the settings UI
+# daily-brief settings. A fresh paper starts from this file; afterwards edit them in the settings UI
 # (they live in data/paper.db).
 # Any value can reference an env var as ${NAME} or ${NAME:-default}; secrets live in .env.
 
@@ -55,7 +55,7 @@ delivery:
     smtp_user: ${SMTP_USER}
     smtp_password: ${SMTP_PASSWORD}
 
-# When the server (kindle-update serve) runs things on its own, in plain English ("weekdays 6:30, weekends 8:00",
+# When the server (daily-brief serve) runs things on its own, in plain English ("weekdays 6:30, weekends 8:00",
 # "sun 18:00", "1st of the month 8:00", "off"). Times are local: the paper's timezone, or where you are when traveling.
 schedule:
   build: "06:30"            # daily edition (sent to the Kindle if delivery is on); "off" to turn off

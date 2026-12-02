@@ -6,8 +6,8 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
-# vite writes to ../src/kindle_update/webui/dist
-RUN mkdir -p ../src/kindle_update/webui && npm run build
+# vite writes to ../src/daily_brief/webui/dist
+RUN mkdir -p ../src/daily_brief/webui && npm run build
 
 # --- 2. the Python app ----------------------------------------------------------------------------------------
 FROM python:3.12-slim AS app
@@ -32,7 +32,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src/ ./src/
 COPY README.md ./
-COPY --from=web /src/src/kindle_update/webui/dist ./src/kindle_update/webui/dist
+COPY --from=web /src/src/daily_brief/webui/dist ./src/daily_brief/webui/dist
 RUN uv sync --frozen --no-dev
 
 # The paper's home: data/paper.db, data/backups, output/ and .env all live in /paper (a volume).
@@ -44,4 +44,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4).status == 200 else 1)"
 
-CMD ["kindle-update", "-c", "/paper/config.yaml", "serve", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["daily-brief", "-c", "/paper/config.yaml", "serve", "--host", "0.0.0.0", "--port", "8080"]

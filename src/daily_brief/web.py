@@ -494,7 +494,7 @@ version history.
     # --- backup ----------------------------------------------------------------------
 
     async def get_export(_: Request) -> Response:
-        """Everything as plain files in a zip (same layout `kindle-update import-files` reads)."""
+        """Everything as plain files in a zip (same layout `daily-brief import-files` reads)."""
         name = f"paper-export-{datetime.now():%Y-%m-%d-%H%M%S}"
         with tempfile.TemporaryDirectory() as tmp:
             await committer.flush()
@@ -509,7 +509,7 @@ version history.
     try:
         from importlib.metadata import version as _pkg_version
 
-        app_version = _pkg_version("kindle-update")
+        app_version = _pkg_version("daily-brief")
     except Exception:  # noqa: BLE001
         app_version = "dev"
 

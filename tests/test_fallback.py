@@ -6,7 +6,7 @@ import httpx
 import pytest
 from openai import APITimeoutError, AuthenticationError, BadRequestError, InternalServerError, NotFoundError, RateLimitError
 
-from kindle_update import agent, fallback
+from daily_brief import agent, fallback
 
 
 def _err(cls, status, message):

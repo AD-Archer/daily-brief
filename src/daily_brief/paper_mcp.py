@@ -1,6 +1,6 @@
 """An MCP server for reading and editing the newspaper.
 
-Served at /mcp/ by `kindle-update serve` (guarded by ADMIN_TOKEN when set) and over stdio by `kindle-update mcp`.
+Served at /mcp/ by `daily-brief serve` (guarded by ADMIN_TOKEN when set) and over stdio by `daily-brief mcp`.
 The in-app "Ask" agent uses these same tools in-process.
 """
 

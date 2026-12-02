@@ -146,8 +146,9 @@ export type ServerTest = { ok: boolean; error?: string; tools: ToolInfo[] };
 export class AuthError extends Error {}
 
 /** Fired on window when the API answers 401, so the app can ask for the admin token again. */
-export const AUTH_EVENT = "kindle-update:unauthorized";
+export const AUTH_EVENT = "daily-brief:unauthorized";
 
+// Storage keys keep the project's old name so browsers stay signed in.
 const TOKEN_KEY = "kindle-update.admin-token";
 
 export function getToken(): string {

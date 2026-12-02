@@ -1,4 +1,4 @@
-# kindle-update
+# daily-brief
 
 A daily newspaper for your e-reader. AI agents read your MCP servers (calendar, email, GitHub, a homelab…) and the
 web, write one card-style edition each morning, and deliver it as an EPUB, a web page, a PDF and an RSS/OPDS feed.
@@ -33,9 +33,9 @@ web, write one card-style edition each morning, and deliver it as an EPUB, a web
 ```sh
 uv sync
 cp .env.example .env            # LLM_BASE_URL / LLM_API_KEY / LLM_MODEL: any OpenAI-compatible endpoint
-uv run kindle-update tools      # check which MCP servers connect
-uv run kindle-update build      # write and render today's edition
-uv run kindle-update serve      # paper at http://localhost:8080, editor at /settings/
+uv run daily-brief tools        # check which MCP servers connect
+uv run daily-brief build        # write and render today's edition
+uv run daily-brief serve        # paper at http://localhost:8080, editor at /settings/
 ```
 
 Or with Docker: `docker compose up -d --build`. The admin token is generated into `/paper/.env` on first start.
@@ -43,7 +43,7 @@ Or with Docker: `docker compose up -d --build`. The admin token is generated int
 ## Reading it
 
 - **KOReader**: add the OPDS catalog `http://<server>:8080/opds.xml`, or the RSS feed `feed.xml`.
-- **Kindle**: `kindle-update build --send` (or scheduled builds with delivery on) emails the EPUB to your
+- **Kindle**: `daily-brief build --send` (or scheduled builds with delivery on) emails the EPUB to your
   `@kindle.com` address.
 - **Kobo / Boox**: the EPUB passes `epubcheck`; copy it over or use the OPDS catalog.
 - **Phone or laptop**: the web edition. **Print**: the PDF.

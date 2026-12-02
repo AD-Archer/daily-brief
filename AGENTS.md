@@ -2,7 +2,7 @@
 
 This project is meant to be extended by AI. Most changes should be **config or prompt edits, not code**.
 
-## Architecture (src/kindle_update/)
+## Architecture (src/daily_brief/)
 - `store.py`: all content and settings in SQLite, `data/paper.db` (stdlib sqlite3, WAL, `schema_migrations` table;
   add schema changes by appending to `MIGRATIONS`). Tables: documents (config YAML text with comments; pages and
   itinerary JSON), sections (front matter JSON + brief), editions, state (generator/scheduler JSON), changesets +
@@ -24,7 +24,7 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - `charts.py`: Pillow line/bar/horizontal-bar charts for e-ink (greyscale JPEG, 600px, no meaning by colour). A
   generator saves one with `ctx.images.save(data)` (`img/chart-<hash>.jpg`) and puts it on a card's `image`.
   `ImageStore.from_url(url, crop=False)` keeps tall images whole (comic strips).
-- `recipes.py`: ready-made section definitions with their pages; `kindle-update add-recipes` and the paper MCP's
+- `recipes.py`: ready-made section definitions with their pages; `daily-brief add-recipes` and the paper MCP's
   `list_recipes`/`add_recipe` add missing ones (never over an existing slug, or a section with the same `recipe:`).
 - `history.py`: content version control in the store (never `.env`). Items keep virtual paths like the old files
   (`config.yaml`, `sections/45-sports.md`, `sections/pages.yaml`, `sections/itinerary.yaml`); each change set stores
@@ -37,7 +37,7 @@ This project is meant to be extended by AI. Most changes should be **config or p
   date) so the UI can render a form; keep it in sync with DEFAULT_OPTIONS when adding options.
 - `paper_mcp.py`: the newspaper's own MCP server (read_paper, list/get/update/create/delete_section, set_pages,
   run_sections, get_itinerary, update_stay, scan_travel, list_history, restore_version, list_recipes, add_recipe…). Served at `/mcp/` by
-  `serve` and over stdio by `kindle-update mcp`. The in-app Ask chat (`/api/chat`) uses the same tools in-process,
+  `serve` and over stdio by `daily-brief mcp`. The in-app Ask chat (`/api/chat`) uses the same tools in-process,
   so add capabilities there once. Sync tools run in worker threads: use the thread-safe `on_change` hook.
 - `travel.py` + `itinerary.py`: weekly calendar scan → the itinerary document in the store (flights parsed exactly, other trips
   via the utility model). Stays are detected/confirmed/edited/dismissed; scans keep the reader's decisions. The
@@ -101,7 +101,7 @@ This project is meant to be extended by AI. Most changes should be **config or p
   counter for stale-write 409s), `.env` edits, section CRUD.
 - `web/`: React + Vite + TS editor built on Mantine 7 + Tabler icons (no emoji anywhere, in the UI or the paper).
   Design tokens in `web/src/theme.ts`, rules in `web/DESIGN.md` (paper and ink, ruled: bordered regions, 2/4/6px radii and no pills, ruled lists; off-white desk, slate-blue accent, red only for errors
-  and delete, highlighter yellow only for "needs your eyes"); Literata for headings/paper text, Figtree for UI. `npm run build` → `src/kindle_update/webui/dist` (gitignored).
+  and delete, highlighter yellow only for "needs your eyes"); Literata for headings/paper text, Figtree for UI. `npm run build` → `src/daily_brief/webui/dist` (gitignored).
 - `render.py` + `templates/`: Jinja → web HTML, EPUB (ebooklib), RSS, OPDS. All output is static in `output/`;
   saved editions are JSON in the store's `editions` table. `render.section_view` decides how Card.status prints
   (marks, the folded "Unchanged since yesterday" list); `pdf.py` renders `print.html`/`print.css` with WeasyPrint
@@ -109,16 +109,16 @@ This project is meant to be extended by AI. Most changes should be **config or p
   changes with `epubcheck`.
 
 ## Common tasks
-- **New data source** → add to `mcp_servers` in the settings, then run `uv run kindle-update tools` to verify it connects.
+- **New data source** → add to `mcp_servers` in the settings, then run `uv run daily-brief tools` to verify it connects.
   Use `tools: [...]` to allowlist only what sections need (small models get confused by 50+ tools).
 - **Content layout** → the pages list holds the paper's pages (My Day, Work, The News, Sports); each section picks
   one with `page:`. A section is either `generator: <name>` + `options:`, or an AI agent with
   `servers:`/`tools:` ("server.tool" names or globs), optional `instructions:` and `model:`.
 - **New section** → the Sections tab's "Design with AI", or the `create_section` MCP tool.
-- **Back up / inspect content as files** → `uv run kindle-update export DIR`; load with `import-files DIR`.
+- **Back up / inspect content as files** → `uv run daily-brief export DIR`; load with `import-files DIR`.
 - **Tests** → `uv run pytest`.
-- **Test one section cheaply** → `uv run kindle-update build --only 30-work`.
-- **Iterate on the look without AI calls** → `uv run kindle-update render`.
+- **Test one section cheaply** → `uv run daily-brief build --only 30-work`.
+- **Iterate on the look without AI calls** → `uv run daily-brief render`.
 - **UI change** → edit `web/src`, then `cd web && npm run build` (typechecks first).
 
 ## Rules
