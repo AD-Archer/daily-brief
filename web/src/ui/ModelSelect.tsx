@@ -66,10 +66,10 @@ export function ModelSelect(props: {
             rightSection={<IconSelector size={16} stroke={1.5} />}
             rightSectionPointerEvents="none"
             onClick={() => combobox.toggleDropdown()}
-            styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)", fontSize: 13 } }}
+            styles={{ input: { fontSize: 13 } }}
           >
             <Group gap={8} wrap="nowrap" justify="space-between">
-              <Text size="sm" ff="monospace" truncate c={current ? undefined : "dimmed"}>
+              <Text size="sm" ff={current ? "monospace" : undefined} truncate c={current ? undefined : "dimmed"}>
                 {current || props.defaultLabel || "Choose a model"}
               </Text>
               {current && <ModelStatus test={t} testing={props.testing.has(current)} />}

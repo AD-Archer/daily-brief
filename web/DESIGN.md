@@ -1,0 +1,82 @@
+# Editor design: warm and quiet
+
+The editor is a notebook for one person's e-ink paper. It should feel calm and human, not technical:
+soft surfaces, few boxes, generous space, one bold object (the e-reader proof). Tokens live in
+`src/theme.ts` (Mantine) and `src/styles.css` (CSS variables); change them there, not per component.
+
+## Principles
+
+1. **One leaf per screen.** Each screen has a single white writing surface (`.leaf`, 20px radius,
+   soft warm shadow) sitting on a stone desk. Everything else (folio, proof, page headings) sits
+   directly on the desk. No cards inside cards; no grid of identical boxes.
+2. **Fields are wells, not boxes.** Inputs have no border at rest: a soft fill (`--well`) that
+   darkens on hover and takes a moss edge on focus. Neutral buttons are a "paper tab" (leaf colour,
+   faint `--rule` edge) so they read both on the desk and on the leaf.
+3. **Group by space, then by a hairline.** Settings-style screens use `.group`: what it is on the
+   left (Literata title + short note), the fields on the right; groups are split by one `--rule`
+   hairline. On narrow screens the columns stack.
+4. **Colour has jobs.** Moss marks actions and the current place. Highlighter yellow marks only
+   what needs the reader's eyes (AI drafts awaiting Keep/Discard, trips to review). Proof red is
+   for errors and destructive actions. Everything else is ink, pencil and stone.
+5. **Status is a dot and plain words** (`.dot` with `data-tone="ok|bad|look"`), not a coloured pill.
+6. **The proof is the bold object.** The e-reader bezel showing the real page is the only heavy,
+   dark, shadowed thing in the app. It can be hidden on wide screens (remembered per browser) and
+   opens as a drawer on smaller ones.
+7. **Copy is plain and sentence case.** No eyebrow labels, no all caps, no emoji or decorative
+   unicode. Icons come only from Tabler.
+
+## Colour
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--desk` | `#EEEDEA` | `#1D1B19` | page background (also `--mantine-color-body`) |
+| `--leaf` | `#FFFFFF` | `#262320` | the writing surface, overlays, neutral buttons |
+| `--well` | `#F2F1EE` | `#2F2B28` | input fill, logs, diffs, repeating rows |
+| `--well-hover` | `#E8E7E3` | `#3A3632` | hover on wells |
+| `--rule` | `#E3E1DC` | `#36322E` | the one hairline, overlay edges |
+| `--ink` | `#2B2723` | `#ECE7DF` | text |
+| `--pencil` | `#6E665C` | `#A9A196` | secondary text, quiet icons |
+| `--moss` | `#3F6E53` | `#9CC2A8` | actions, focus, current place |
+| `--moss-soft` / `--moss-ink` | `#E3EEE6` / `#2F5741` | `#2D3A31` / `#B9D6C2` | selected tint and its text |
+| `--hl` / `--hl-soft` | `#F3DC5C` / `#FBF1C2` | `#E8CF4A` / `#3B3520` | needs your eyes |
+| `--proof` | `#B03A2E` | `#E08A7F` | errors, delete |
+
+Mantine palettes in `theme.ts`: `moss` (primary, shade 7 in both schemes so filled buttons keep
+white text at 5.9:1), `pencil` (warm greys), `highlighter`, `proof`, and a warm `dark` scale.
+`cssVariablesResolver` points Mantine's neutral variables (body, dimmed, placeholder, default) at
+this palette. Placeholder and dimmed text are at least 4.5:1 on their wells.
+
+## Type
+
+- **Figtree** (400/500/600/700) for all UI: labels, buttons, body, data.
+- **Literata** for headings, the section title typed onto the leaf, group titles, the folio's page
+  names, the reporter's brief textarea and Ask replies: anything that is reading, not operating.
+- Monospace only for real code and identifiers: model IDs, tool names, URLs, logs, diffs.
+- Scale (rem): xs 0.78, sm 0.875, md 0.95, lg 1.05; h1 1.75, h2 1.375, h3 1.125. Prose measure 58ch.
+  `text-wrap: pretty` on paragraphs, `balance` on headings; tabular numerals (`.tnum`) on times and dates.
+
+## Shape, space, depth
+
+- Radius: inputs and rows 10px, choices 14px, leaf 20px (16px on phones), buttons and nav pills fully
+  round. Spacing steps 8 / 12 / 16 / 24 / 32; leaf padding 32x36 (22x18 on phones).
+- Shadows are warm, offset and soft (`--lift`); only the leaf, the composer and the proof cast one.
+
+## Layout
+
+- Header on the desk, no border: wordmark, plain-word nav where the current place is a moss-soft
+  pill, then Build paper (the one filled button), open-paper and theme toggle.
+- Below 62em (`md`) the nav collapses behind a burger into the navbar; on Paper the same drawer also
+  holds the folio. Below 75em (`lg`) the proof column becomes a right-hand drawer.
+- Paper: folio (264px) | leaf (max 880px) | proof (420px). Other screens: one centred column
+  (960px, Travel 1080px) with the heading on the desk and the leaf below.
+- Folio rows are single lines (title, muted "AI" / "No AI" on the right); their menu appears on hover
+  or focus (always visible on touch). Active row is a moss tint, never a side bar.
+
+## Motion and access
+
+- 120 to 160ms ease-out on hover and focus colour only; no entrance animations.
+  `prefers-reduced-motion` turns all transitions off.
+- Focus: 2px moss outline with 2px offset on every interactive element; inputs show focus by their
+  moss edge. Theme the browser surfaces too: selection uses highlighter-soft, caret is moss,
+  scrollbars are thin and stone-coloured.
+- No horizontal page scroll at 390px; wide tables (Travel) restack into rows.
