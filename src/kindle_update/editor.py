@@ -347,15 +347,26 @@ class Newsroom:
         cals = [c for c in cals if (not calendars or c.get("displayName") in calendars)
                 and c.get("displayName") not in skip]
         gate = asyncio.Semaphore(2)  # CalDAV servers time out under parallel load
+        failed: list[str] = []
 
         async def one(c: dict[str, Any]) -> list[dict[str, Any]]:
+            args = {"calendarUrl": c["url"], "start": start.isoformat(), "end": (start + timedelta(days=1)).isoformat()}
             async with gate:
-                evs = await self.hub.call_json(server, "caldav_list-events", {
-                    "calendarUrl": c["url"], "start": start.isoformat(),
-                    "end": (start + timedelta(days=1)).isoformat()})
-                return evs if isinstance(evs, list) else []
+                for attempt in (1, 2):
+                    try:
+                        evs = await self.hub.call_json(server, "caldav_list-events", args)
+                        return evs if isinstance(evs, list) else []
+                    except Exception as e:  # noqa: BLE001
+                        if attempt == 2:
+                            failed.append(f"{c.get('displayName')}: {e}")
+            return []
 
-        return [e for evs in await asyncio.gather(*(one(c) for c in cals)) for e in evs]
+        events = [e for evs in await asyncio.gather(*(one(c) for c in cals)) for e in evs]
+        if failed and len(failed) == len(cals):
+            raise RuntimeError(failed[0])
+        for f in failed:
+            self.log(f"[conditions] calendar {f}")
+        return events
 
     def _skipped(self, s: Section, reason: str) -> None:
         self.log(f"[{s.slug}] skipped: {reason}")
