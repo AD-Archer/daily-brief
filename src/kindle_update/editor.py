@@ -64,6 +64,7 @@ class Section:
     days: Any = None  # None (daily) | "weekdays" | "weekends" | ["mon", …]; the older `weekdays: [mon]` means the same
     when: Any = None  # a condition checked before running, e.g. {"trip_within_days": 7} (see conditions.py)
     reuse_if_unchanged: bool = True  # AI sections: reprint the last cards if config and tool results are unchanged
+    reuse_ignore: list[str] = field(default_factory=list)  # extra volatile JSON keys to ignore when comparing results
     meta: dict[str, Any] = field(default_factory=dict)  # the raw front matter
 
     @property
@@ -119,6 +120,7 @@ def load_sections(store: Store) -> list[Section]:
             days=days,
             when=meta.get("when") or None,
             reuse_if_unchanged=bool(meta.get("reuse_if_unchanged", True)),
+            reuse_ignore=[str(k) for k in meta.get("reuse_ignore") or []],
             meta=meta,
         ))
     return sorted(sections, key=lambda s: (s.order, s.slug))
@@ -459,7 +461,7 @@ class Newsroom:
             errors.append({"tool": tool, "error": err[:300]})
 
         def tool_called(tool: Any, args: dict[str, Any], out: str) -> None:
-            calls.append(record(f"{tool.server}.{tool.tool}", args, out))
+            calls.append(record(f"{tool.server}.{tool.tool}", args, out, s.reuse_ignore))
 
         try:
             reply = await run_agent(self.client, model, messages, tools, self.temperature, s.max_steps,
@@ -506,7 +508,7 @@ class Newsroom:
             return None if t is None else await t.call(args)
 
         self.log(f"[{s.slug}] checking {len(calls)} tool calls from {prev.get('date')} for changes (no AI)…")
-        same, reason = await replay(calls, call)
+        same, reason = await replay(calls, call, s.reuse_ignore)
         if not same:
             self.log(f"[{s.slug}] not reused: {reason}")
             return None

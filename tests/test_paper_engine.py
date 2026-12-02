@@ -163,6 +163,17 @@ def test_replay_detects_changes():
     assert run(replay([record("a.b", {}, "TOOL ERROR: x")], call))[0] is False
 
 
+def test_result_digest_ignores_volatile_fields():
+    from kindle_update.reuse import result_digest
+
+    a = '{"generated_at": "2026-12-02T07:41:49Z", "stats": {"ships": 4}}'
+    b = '{"generated_at": "2026-12-02T07:41:53Z", "stats": {"ships": 4}}'
+    assert result_digest(a) == result_digest(b)
+    assert result_digest(a) != result_digest(b.replace("4", "5"))
+    assert result_digest('{"v": 1, "seq": 9}', ["seq"]) == result_digest('{"v": 1, "seq": 10}', ["seq"])
+    assert result_digest("Report\ngenerated at: 07:41:49\n3 items") == result_digest("Report\ngenerated at: 07:42:00\n3 items")
+
+
 def test_dated_args():
     assert dated_args([{"args": {"start": "2026-12-02T00:00:00"}}])
     assert not dated_args([{"args": {"q": "is:pr is:open"}}])

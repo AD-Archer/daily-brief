@@ -27,20 +27,46 @@ def config_hash(meta: dict[str, Any], brief: str, model: str, extra: dict[str, A
     """What decides a section's output besides its tools' data: its settings, brief, model and the paper-wide
     instructions (`extra`). Fields that don't affect the writing are left out."""
     meta = {k: v for k, v in meta.items() if k not in ("enabled", "order", "page", "when", "days", "weekdays",
-                                                      "reuse_if_unchanged")}
+                                                      "reuse_if_unchanged", "reuse_ignore")}
     return digest({"meta": meta, "brief": brief.strip(), "model": model, **(extra or {})})
 
 
-def record(tool_name: str, args: dict[str, Any], result: str) -> dict[str, Any]:
-    return {"tool": tool_name, "args": args, "hash": digest(result), "error": result.startswith("TOOL ERROR")}
+# Keys that change on every call without the data changing (stripped before hashing a JSON result). A section can
+# add its own with `reuse_ignore: [key, …]`.
+VOLATILE_KEYS = {"generated_at", "generatedAt", "fetched_at", "fetchedAt", "retrieved_at", "server_time",
+                 "serverTime", "current_time", "request_id", "requestId", "took", "took_ms", "elapsed", "elapsed_ms",
+                 "duration_ms", "cached_at", "response_time"}
+_VOLATILE_TEXT = re.compile(r"\b(generated|fetched|retrieved)[ _]at\b[\"']?\s*[:=]\s*[\"']?[\w:.+\- ]+", re.I)
+
+
+def _strip(data: Any, keys: set[str]) -> Any:
+    if isinstance(data, dict):
+        return {k: _strip(v, keys) for k, v in data.items() if k not in keys}
+    if isinstance(data, list):
+        return [_strip(v, keys) for v in data]
+    return data
+
+
+def result_digest(result: str, ignore: list[str] | None = None) -> str:
+    """Hash of a tool result with volatile fields (timestamps of the response itself) removed."""
+    keys = VOLATILE_KEYS | set(ignore or [])
+    try:
+        return digest(_strip(json.loads(result), keys))
+    except (ValueError, TypeError):
+        return digest(_VOLATILE_TEXT.sub("", result))
+
+
+def record(tool_name: str, args: dict[str, Any], result: str, ignore: list[str] | None = None) -> dict[str, Any]:
+    return {"tool": tool_name, "args": args, "hash": result_digest(result, ignore),
+            "error": result.startswith("TOOL ERROR")}
 
 
 def dated_args(calls: list[dict[str, Any]]) -> bool:
     return any(DATE_RE.search(json.dumps(c.get("args") or {})) for c in calls)
 
 
-async def replay(calls: list[dict[str, Any]], call: Callable[[str, dict[str, Any]], Awaitable[str | None]]
-                 ) -> tuple[bool, str]:
+async def replay(calls: list[dict[str, Any]], call: Callable[[str, dict[str, Any]], Awaitable[str | None]],
+                 ignore: list[str] | None = None) -> tuple[bool, str]:
     """Re-run recorded calls in order with `call(tool_name, args)` (None = tool gone). Returns (unchanged, reason)."""
     if not calls:
         return False, "the last run made no tool calls"
@@ -55,6 +81,6 @@ async def replay(calls: list[dict[str, Any]], call: Callable[[str, dict[str, Any
             return False, f"{c['tool']} is no longer available"
         if out.startswith("TOOL ERROR"):
             return False, f"{c['tool']} failed on replay"
-        if digest(out) != c.get("hash"):
+        if result_digest(out, ignore) != c.get("hash"):
             return False, f"{c['tool']} returned new data"
     return True, f"{len(calls)} tool result{'s' if len(calls) != 1 else ''} unchanged"

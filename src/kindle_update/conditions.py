@@ -8,8 +8,8 @@ Conditions (sections), `when:` (a mapping; several keys at once must all hold):
     trip_within_days: 7                 a stay in the reviewed itinerary (not dismissed) overlaps the next 7 days
     meeting_today: true                 a real meeting on today's calendar; or a mapping:
         {exclude: ["office hours"], server: homeserver, calendars: [...], skip_calendars: [...]}
-        ignores all-day events, declined/cancelled/free ("transparent") events, focus/blocked/hold time
-        and titles containing any `exclude` text (case-insensitive)
+        ignores all-day events, declined/cancelled/free ("transparent") events, focus/blocked/hold time,
+        travel ("Flight to …") and titles containing any `exclude` text (case-insensitive)
     weekday: [sat, sun]                 also accepts weekdays / weekends
     day_of_month: [1, 15, -1]           -1 is the last day of the month
     any: [{...}, {...}]                 at least one holds
@@ -34,7 +34,8 @@ WEEKENDS = {5, 6}
 
 # Calendar entries that hold time but aren't meetings.
 NOT_A_MEETING = re.compile(
-    r"^\s*(declined|cancel+ed|canceled)\b|\b(focus( time)?|deep work|blocked?|busy|hold|out of office|ooo)\b", re.I)
+    r"^\s*(declined|cancel+ed|canceled)\b|\b(focus( time)?|deep work|blocked?|busy|hold|out of office|ooo)\b"
+    r"|^\s*(flight|train|bus|drive|travel) to\b", re.I)
 
 
 def parse_days(spec: Any) -> set[int] | None:
