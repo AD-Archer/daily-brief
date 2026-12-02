@@ -39,16 +39,16 @@ export function ToolsBySource(props: {
       {names.map((s) => {
         const info = props.catalog[s];
         return (
-          <Group key={s} align="flex-start" wrap="nowrap" gap="sm">
+          <Group key={s} align="flex-start" wrap="wrap" gap="sm" style={{ rowGap: 4 }}>
             <Checkbox
-              mt={8}
+              mt={9}
               checked={state[s].on}
               disabled={!info.ok}
               onChange={(e) => commit({ ...state, [s]: { on: e.currentTarget.checked, tools: [] } })}
-              label={<Text size="sm" fw={600} w={110} truncate>{s}</Text>}
+              label={<Text size="sm" fw={500} w={110} truncate>{s}</Text>}
             />
             <MultiSelect
-              style={{ flex: 1 }}
+              style={{ flex: "1 1 240px", minWidth: 0 }}
               disabled={!state[s].on || !info.ok}
               data={info.tools.map((t) => ({ value: t.name, label: t.name }))}
               value={state[s].tools}
@@ -72,7 +72,7 @@ export function ToolsBySource(props: {
           </Group>
         );
       })}
-      <Text size="xs" c={total > 25 ? "proof.6" : "dimmed"}>
+      <Text size="xs" c={total > 25 ? "proof" : "dimmed"}>
         {total} tool{total === 1 ? "" : "s"} available to this section.
         {total > 25 ? " Long tool lists confuse models; pick the few it needs." : ""}
       </Text>

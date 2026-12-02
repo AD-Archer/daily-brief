@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import yaml from "js-yaml";
 import {
-  ActionIcon, Avatar, Button, Group, Input, NumberInput, Paper, ScrollArea, SegmentedControl, Select, SimpleGrid,
+  ActionIcon, Avatar, Button, Group, Input, NumberInput, ScrollArea, SegmentedControl, Select, SimpleGrid,
   Stack, Switch, TagsInput, Text, Textarea, TextInput, UnstyledButton,
 } from "@mantine/core";
 import { IconArrowDown, IconArrowUp, IconPlus, IconTrash, IconX } from "@tabler/icons-react";
@@ -32,9 +32,9 @@ export function OptionsForm(props: {
   };
 
   return (
-    <Stack gap="md">
+    <Stack gap="lg">
       <Group justify="space-between">
-        <Text fw={600} size="sm">Options</Text>
+        <Text className="group-title">Options</Text>
         <SegmentedControl size="xs" value={mode} onChange={(v) => setMode(v as "form" | "yaml")}
                           data={[{ value: "form", label: "Form" }, { value: "yaml", label: "YAML" }]} />
       </Group>
@@ -132,7 +132,7 @@ function Places({ label, help, value, onChange }: {
                        }} />
             <TagsInput style={{ flex: 1 }} aria-label={`Words that mean ${place}`} placeholder="Add a word"
                        value={aliases ?? []} onChange={(v) => onChange({ ...value, [place]: v })} />
-            <ActionIcon variant="subtle" color="graphite" mt={4} aria-label={`Remove ${place}`}
+            <ActionIcon variant="subtle" color="pencil" mt={4} aria-label={`Remove ${place}`}
                         onClick={() => onChange(Object.fromEntries(entries.filter(([k]) => k !== place)))}>
               <IconTrash size={16} />
             </ActionIcon>
@@ -162,9 +162,9 @@ function ListField({ spec, value, onChange, servers }: {
   };
   return (
     <Input.Wrapper label={spec.label} description={spec.help}>
-      <Stack gap={6} mt={6}>
+      <Stack gap={8} mt={6}>
         {value.map((row, i) => (
-          <Paper key={i} withBorder p="xs" radius="sm">
+          <div key={i} className="list-row">
             <Group gap="xs" align="flex-end" wrap="nowrap">
               {fields.map((f) => (
                 <div key={f.key} style={{ flex: f.wide ? 3 : f.type === "number" ? "0 0 96px" : 1, minWidth: 0 }}>
@@ -173,12 +173,12 @@ function ListField({ spec, value, onChange, servers }: {
                 </div>
               ))}
               <Group gap={0} wrap="nowrap">
-                <ActionIcon variant="subtle" color="graphite" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><IconArrowUp size={15} /></ActionIcon>
-                <ActionIcon variant="subtle" color="graphite" aria-label="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)}><IconArrowDown size={15} /></ActionIcon>
+                <ActionIcon variant="subtle" color="pencil" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><IconArrowUp size={15} /></ActionIcon>
+                <ActionIcon variant="subtle" color="pencil" aria-label="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)}><IconArrowDown size={15} /></ActionIcon>
                 <ActionIcon variant="subtle" color="proof" aria-label="Remove" onClick={() => onChange(value.filter((_, j) => j !== i))}><IconTrash size={15} /></ActionIcon>
               </Group>
             </Group>
-          </Paper>
+          </div>
         ))}
         <Button variant="default" size="sm" w="fit-content" leftSection={<IconPlus size={14} />} onClick={() => onChange([...value, {}])}>
           {spec.add_label ?? "Add"}
@@ -220,23 +220,23 @@ function Teams({ label, value, onChange }: { label: string; value: { league: str
             {value.map((t) => {
               const info = find(t.league, t.team);
               return (
-                <Paper key={`${t.league}:${t.team}`} withBorder radius="md" py={4} pl={6} pr={4}>
+                <div key={`${t.league}:${t.team}`} className="team-chip">
                   <Group gap={8} wrap="nowrap">
-                    <Avatar src={info?.logo} size={26} radius="xs" alt="">{t.team.slice(0, 2)}</Avatar>
+                    <Avatar src={info?.logo} size={28} radius="xl" alt="" style={{ background: "var(--leaf)" }}>{t.team.slice(0, 2)}</Avatar>
                     <div>
                       <Text size="sm" fw={600} lh={1.1}>{t.team}</Text>
                       <Text size="xs" c="dimmed" lh={1.1}>{leagueName(t.league)}</Text>
                     </div>
-                    <ActionIcon variant="subtle" color="graphite" size="sm" aria-label={`Remove ${t.team}`}
+                    <ActionIcon variant="subtle" color="pencil" size="sm" aria-label={`Remove ${t.team}`}
                                 onClick={() => onChange(value.filter((x) => x !== t))}><IconX size={14} /></ActionIcon>
                   </Group>
-                </Paper>
+                </div>
               );
             })}
           </Group>
         ) : <Text size="sm" c="dimmed">No teams yet. Pick a league and add some.</Text>}
         <Group gap="xs" wrap="nowrap">
-          <Select w={200} data={leagues.map((l) => ({ value: l.id, label: l.name }))} value={league} allowDeselect={false}
+          <Select w={{ base: 130, xs: 200 }} data={leagues.map((l) => ({ value: l.id, label: l.name }))} value={league} allowDeselect={false}
                   onChange={(v) => (setLeague(v ?? "nfl"), setQ(""))} aria-label="League" />
           <TextInput style={{ flex: 1 }} placeholder={`Search ${leagueName(league)} teams`} value={q} onChange={(e) => setQ(e.currentTarget.value)} />
         </Group>
@@ -247,7 +247,7 @@ function Teams({ label, value, onChange }: { label: string; value: { league: str
               const on = chosen.has(`${league}:${t.name}`);
               return (
                 <UnstyledButton key={t.name} disabled={on} onClick={() => onChange([...value, { league, team: t.name }])}
-                                style={{ opacity: on ? 0.4 : 1, padding: "5px 8px", borderRadius: 4 }} className="team-opt">
+                                style={{ opacity: on ? 0.4 : 1 }} className="team-opt">
                   <Group gap={8} wrap="nowrap">
                     <Avatar src={t.logo} size={22} radius="xs" alt="">{t.abbreviation}</Avatar>
                     <Text size="sm" truncate>{t.name}</Text>

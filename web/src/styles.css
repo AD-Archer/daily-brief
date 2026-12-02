@@ -49,6 +49,10 @@ a { text-underline-offset: 3px; }
 .tnum { font-variant-numeric: tabular-nums; }
 
 /* Fields: soft wells that wake up on hover and take a moss edge on focus. */
+[data-mantine-color-scheme] .mantine-Input-wrapper[data-variant="default"] {
+  --input-bd: transparent; --input-bg: var(--well); --input-bd-focus: var(--moss);
+}
+.mantine-focus-auto:focus-visible { outline-color: var(--moss); }
 .mantine-Input-input { transition: background-color 160ms var(--ease), border-color 160ms var(--ease); }
 .mantine-Input-input:not(:disabled):hover { background-color: var(--well-hover); }
 .mantine-Input-input:focus, .mantine-Input-input:focus-within { background-color: var(--leaf); border-color: var(--moss); }
@@ -126,7 +130,10 @@ a { text-underline-offset: 3px; }
 .folio-page { font-family: Literata, Georgia, serif; font-weight: 600; font-size: 0.95rem; }
 .folio-head { position: relative; padding: 6px 8px 6px 12px; border-radius: 10px; }
 .folio-row { position: relative; }
-.folio-item { border-radius: 10px; padding: 7px 12px; }
+.folio-item {
+  --nl-bg: var(--moss-soft); --nl-hover: var(--well); --nl-color: var(--moss-ink);
+  border-radius: 10px; padding: 7px 12px;
+}
 .folio-item .mantine-NavLink-label { font-weight: 500; }
 .folio-item[data-active] { background: var(--moss-soft); }
 .folio-item[data-active] .mantine-NavLink-label { color: var(--moss-ink); font-weight: 600; }

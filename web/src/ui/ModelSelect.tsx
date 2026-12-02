@@ -1,15 +1,18 @@
 import { useMemo, useState } from "react";
-import { Badge, Combobox, Group, InputBase, Loader, ScrollArea, Text, useCombobox } from "@mantine/core";
+import { Combobox, Group, InputBase, Loader, ScrollArea, Text, useCombobox } from "@mantine/core";
 import { IconCheck, IconSelector } from "@tabler/icons-react";
 import type { ModelTest } from "../api";
 
 export function ModelStatus({ test, testing }: { test?: ModelTest; testing?: boolean }) {
   if (testing) return <Loader size={12} />;
   if (!test) return null;
-  if (!test.ok) return <Badge size="xs" color="proof">Error</Badge>;
-  return test.tool_calling
-    ? <Badge size="xs" color="teal" title={`${test.latency_ms} ms`}>Calls tools</Badge>
-    : <Badge size="xs" color="highlighter" c="dark">No tools</Badge>;
+  const [tone, label] = !test.ok ? ["bad", "Error"] : test.tool_calling ? ["ok", "Calls tools"] : ["look", "No tools"];
+  return (
+    <Group gap={6} wrap="nowrap" title={test.ok ? `${test.latency_ms} ms` : undefined} style={{ flex: "none" }}>
+      <span className="dot" data-tone={tone} />
+      <Text size="xs" c="dimmed">{label}</Text>
+    </Group>
+  );
 }
 
 /** Searchable model picker grouped by provider. Picking an untested model tests it. */
@@ -110,7 +113,7 @@ export function ModelSelect(props: {
           </Combobox.Footer>
         </Combobox.Dropdown>
       </Combobox>
-      {t && !t.ok && <Text size="xs" c="proof.6" mt={4}>Last check failed: {t.error}</Text>}
+      {t && !t.ok && <Text size="xs" c="proof" mt={4}>Last check failed: {t.error}</Text>}
       {t?.ok && !t.tool_calling && (
         <Text size="xs" c="dimmed" mt={4}>This model answered but didn't call the test tool, so it can't use your sources.</Text>
       )}

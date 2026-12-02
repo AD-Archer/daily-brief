@@ -33,7 +33,7 @@ export const theme = createTheme({
   primaryColor: "moss",
   autoContrast: true,
   luminanceThreshold: 0.45,
-  primaryShade: { light: 7, dark: 3 },
+  primaryShade: { light: 7, dark: 7 },
   colors: { moss, highlighter, proof, pencil, dark },
   fontFamily: 'Figtree, system-ui, -apple-system, "Segoe UI", sans-serif',
   fontFamilyMonospace: 'ui-monospace, "SF Mono", Menlo, monospace',
