@@ -1,18 +1,17 @@
 import { createTheme, type CSSVariablesResolver, type MantineColorsTuple } from "@mantine/core";
 
 /*
- * Warm and quiet: a notebook for one person's e-ink paper.
- *   stone      #EEEDEA / #1D1B19   the desk the pages sit on
- *   leaf       #FFFFFF / #262320   the one writing surface per screen
- *   well       #F2F1EE / #2F2B28   soft fields, no hard boxes
- *   ink        #2B2723 / #ECE7DF   text
- *   pencil     #6E665C / #A9A196   secondary text
- *   moss       #3F6E53 / #9CC2A8   actions, the current place
+ * Paper and ink: the editor matches the newspaper it makes.
+ *   desk       #FAFAF7 / #141414   the background the pages sit on
+ *   leaf       #FFFFFF / #1E1E1E   the one writing surface per screen, with a hairline edge
+ *   ink        #161616 / #ECECEC   text
+ *   pencil     #5E5E5A / #A3A3A3   secondary text
+ *   slate      #3B5B7A / #9FB7CF   actions, links, the current place
  *   highlighter #F3DC5C            only for "needs your eyes": AI drafts, trips to review
  *   proof red  #B03A2E            errors and destructive actions only
  */
-const moss: MantineColorsTuple = [
-  "#eef4f0", "#dce8e0", "#b8d0c0", "#9cc2a8", "#72a384", "#5d9572", "#4c8262", "#3f6e53", "#335a44", "#274636",
+const slate: MantineColorsTuple = [
+  "#eef2f6", "#dbe3ec", "#b9c9d9", "#9fb7cf", "#7d9bb9", "#6a8aab", "#55779a", "#3b5b7a", "#2f4a64", "#243a4f",
 ];
 const highlighter: MantineColorsTuple = [
   "#fffbe3", "#fdf5cc", "#fbeb9c", "#f8e068", "#f3dc5c", "#f2d334", "#f1cf25", "#d6b616", "#bea20b", "#a48b00",
@@ -20,21 +19,21 @@ const highlighter: MantineColorsTuple = [
 const proof: MantineColorsTuple = [
   "#fbedeb", "#f3d7d3", "#e6ada6", "#d98378", "#cf6155", "#c34b3e", "#b03a2e", "#9a3127", "#842920", "#6e2019",
 ];
-// Warm greys, used for quiet icons and neutral badges.
+// Neutral greys, used for quiet icons and neutral badges.
 const pencil: MantineColorsTuple = [
-  "#f5f3ef", "#e9e5de", "#d4cec4", "#bdb5a9", "#a9a196", "#958c80", "#80786d", "#6e665c", "#5a534b", "#47413b",
+  "#f5f5f4", "#e9e9e7", "#d4d4d1", "#bcbcb8", "#a3a3a0", "#8c8c88", "#767672", "#5e5e5a", "#4b4b48", "#383836",
 ];
-// Dark surfaces share the same warm grey, so Mantine's own dark chrome matches the desk.
+// Dark surfaces: true neutral greys, no brown tint.
 const dark: MantineColorsTuple = [
-  "#ece7df", "#c9c2b8", "#a9a196", "#7d766d", "#4a4540", "#3a3632", "#2f2b28", "#262320", "#1d1b19", "#161412",
+  "#ececec", "#c8c8c8", "#a3a3a3", "#767676", "#4a4a4a", "#3a3a3a", "#2c2c2c", "#1e1e1e", "#141414", "#0e0e0e",
 ];
 
 export const theme = createTheme({
-  primaryColor: "moss",
+  primaryColor: "slate",
   autoContrast: true,
   luminanceThreshold: 0.45,
   primaryShade: { light: 7, dark: 7 },
-  colors: { moss, highlighter, proof, pencil, dark },
+  colors: { slate, highlighter, proof, pencil, dark },
   fontFamily: 'Figtree, system-ui, -apple-system, "Segoe UI", sans-serif',
   fontFamilyMonospace: 'ui-monospace, "SF Mono", Menlo, monospace',
   fontSizes: { xs: "0.78rem", sm: "0.875rem", md: "0.95rem", lg: "1.05rem", xl: "1.2rem" },
@@ -53,9 +52,9 @@ export const theme = createTheme({
   radius: { xs: "4px", sm: "8px", md: "10px", lg: "14px", xl: "20px" },
   spacing: { xs: "8px", sm: "12px", md: "16px", lg: "24px", xl: "32px" },
   shadows: {
-    xs: "0 1px 2px rgba(60, 45, 30, 0.06)",
-    sm: "0 1px 2px rgba(60, 45, 30, 0.05), 0 4px 14px -6px rgba(60, 45, 30, 0.12)",
-    md: "0 2px 4px rgba(60, 45, 30, 0.05), 0 12px 32px -12px rgba(60, 45, 30, 0.22)",
+    xs: "0 1px 2px rgba(0, 0, 0, 0.06)",
+    sm: "0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 14px -6px rgba(0, 0, 0, 0.12)",
+    md: "0 2px 4px rgba(0, 0, 0, 0.05), 0 12px 32px -12px rgba(0, 0, 0, 0.22)",
   },
   cursorType: "pointer",
   components: {
@@ -75,29 +74,29 @@ export const theme = createTheme({
   },
 });
 
-/* Mantine's neutral variables, re-pointed at the notebook palette. */
+/* Mantine's neutral variables, re-pointed at the paper-and-ink palette. */
 export const cssVariablesResolver: CSSVariablesResolver = () => ({
   variables: {},
   light: {
-    "--mantine-color-body": "#eeedea",
-    "--mantine-color-text": "#2b2723",
-    "--mantine-color-dimmed": "#6e665c",
-    "--mantine-color-placeholder": "#726a60",
-    "--mantine-color-default": "#f2f1ee",
-    "--mantine-color-default-hover": "#e8e7e3",
-    "--mantine-color-default-color": "#2b2723",
-    "--mantine-color-default-border": "transparent",
-    "--mantine-color-anchor": "#3f6e53",
+    "--mantine-color-body": "#fafaf7",
+    "--mantine-color-text": "#161616",
+    "--mantine-color-dimmed": "#5e5e5a",
+    "--mantine-color-placeholder": "#6e6e6a",
+    "--mantine-color-default": "#ffffff",
+    "--mantine-color-default-hover": "#f4f4f1",
+    "--mantine-color-default-color": "#161616",
+    "--mantine-color-default-border": "var(--edge)",
+    "--mantine-color-anchor": "#3b5b7a",
   },
   dark: {
-    "--mantine-color-body": "#1d1b19",
-    "--mantine-color-text": "#ece7df",
-    "--mantine-color-dimmed": "#a9a196",
-    "--mantine-color-placeholder": "#9d958a",
-    "--mantine-color-default": "#2f2b28",
-    "--mantine-color-default-hover": "#3a3632",
-    "--mantine-color-default-color": "#ece7df",
-    "--mantine-color-default-border": "transparent",
-    "--mantine-color-anchor": "#9cc2a8",
+    "--mantine-color-body": "#141414",
+    "--mantine-color-text": "#ececec",
+    "--mantine-color-dimmed": "#a3a3a3",
+    "--mantine-color-placeholder": "#8e8e8e",
+    "--mantine-color-default": "#262626",
+    "--mantine-color-default-hover": "#303030",
+    "--mantine-color-default-color": "#ececec",
+    "--mantine-color-default-border": "var(--edge)",
+    "--mantine-color-anchor": "#9fb7cf",
   },
 });

@@ -97,7 +97,7 @@ export default function AskView({ shared, onChanged, build }: { shared: Shared; 
         <Box key={i} className="turn turn-user" aria-label="You"><Text>{m.content}</Text></Box>
       ) : (
         <Box key={i} className="turn">
-          <Text size="sm" fw={600} c="moss" mb={6}>Editor</Text>
+          <Text size="sm" fw={600} c="slate" mb={6}>Editor</Text>
           {m.steps && m.steps.length > 0 && <Steps steps={m.steps} />}
           <Text className="turn-reply" c={m.error ? "proof" : undefined}>{m.content}</Text>
         </Box>

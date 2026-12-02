@@ -27,7 +27,7 @@ export function CopyLine({ label, value }: { label: string; value: string }) {
         <CopyButton value={value} timeout={1500}>
           {({ copied, copy }) => (
             <Tooltip label={copied ? "Copied" : "Copy"}>
-              <ActionIcon variant="subtle" color={copied ? "moss" : "pencil"} onClick={copy} aria-label={`Copy ${label.toLowerCase()}`}>
+              <ActionIcon variant="subtle" color={copied ? "slate" : "pencil"} onClick={copy} aria-label={`Copy ${label.toLowerCase()}`}>
                 {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
               </ActionIcon>
             </Tooltip>

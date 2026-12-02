@@ -65,12 +65,12 @@ export default function HistoryView({ path, onClearPath, onRestored }: { path: s
           {commits.map((c, i) => (
             <Timeline.Item key={c.commit} title={
               <UnstyledButton onClick={() => toggle(c)} aria-expanded={open === c.commit} style={{ borderRadius: 6 }}>
-                <Text fw={600} c={open === c.commit ? "moss" : undefined}>{c.subject}</Text>
+                <Text fw={600} c={open === c.commit ? "slate" : undefined}>{c.subject}</Text>
               </UnstyledButton>
             }>
               <Group gap={6} mt={4}>
                 <Text size="xs" c="dimmed" className="tnum" mr={4}>{when(c.date)}</Text>
-                {c.files.slice(0, 5).map((f) => <Badge key={f.path} size="sm" fw={500} color={f.status === "A" ? "moss" : f.status === "D" ? "proof" : "pencil"}>{f.status === "A" ? "Added " : f.status === "D" ? "Deleted " : ""}{label(f.path)}</Badge>)}
+                {c.files.slice(0, 5).map((f) => <Badge key={f.path} size="sm" fw={500} color={f.status === "A" ? "slate" : f.status === "D" ? "proof" : "pencil"}>{f.status === "A" ? "Added " : f.status === "D" ? "Deleted " : ""}{label(f.path)}</Badge>)}
                 {c.files.length > 5 && <Badge size="sm" fw={500} color="pencil">and {c.files.length - 5} more</Badge>}
               </Group>
               <Collapse in={open === c.commit}>

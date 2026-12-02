@@ -639,7 +639,7 @@ function DesignerModal({ mode, form, onClose, onDraft, onAddMany }: {
                     <Stack gap={4} style={{ flex: 1 }}>
                       <Group gap="xs"><Text fw={600}>{m.title}</Text>
                         <Badge size="sm" color="pencil">{d.new_page?.title ?? m.page}</Badge>
-                        <Badge size="sm" color={m.generator ? "moss" : "pencil"}>{m.generator ? `${m.generator} generator, no AI` : "AI agent"}</Badge>
+                        <Badge size="sm" color={m.generator ? "slate" : "pencil"}>{m.generator ? `${m.generator} generator, no AI` : "AI agent"}</Badge>
                       </Group>
                       <Text size="sm">{d.explanation}</Text>
                       {!m.generator && m.tools?.length ? <Text size="xs" c="dimmed" ff="monospace">{m.tools.join(", ")}</Text> : null}
