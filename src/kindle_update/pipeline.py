@@ -10,14 +10,14 @@ from .render import load_edition, paths, render_edition, save_edition
 
 
 async def build_edition(cfg: dict[str, Any], only: list[str] | None = None, send: bool = False,
-                        log: Callable[[str], None] = print) -> Edition:
+                        log: Callable[[str], None] = print, fresh: bool = False) -> Edition:
     previous = None
     if only:
         try:
             previous = load_edition(cfg)
         except SystemExit:
             previous = None
-    ed = await Newsroom(cfg, log=log).build(only, previous)
+    ed = await Newsroom(cfg, log=log).build(only, previous, fresh=fresh)
     if not any(c.kind != "lead" for c in ed.cards):
         for n in ed.notes:
             log(f"note: {n}")
