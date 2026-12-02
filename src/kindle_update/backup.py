@@ -166,6 +166,16 @@ def first_run(store: Store, root: Path, config_file: Path | None = None,
         store.set_meta("initialized", now_iso())
         return
     n = import_files(store, root, config_file, log=log)
+    if n["history"]:
+        # Files gone but their history kept (e.g. sections/ was deleted): bring back the last recorded version.
+        have = store.snapshot()
+        missing = {p: t for p, t in store.head().items() if p not in have}
+        if missing and (not n["config"] or not n["sections"]):
+            for path, text in missing.items():
+                store.apply(path, text)
+            n["config"] = n["config"] or int(CONFIG_PATH in missing)
+            n["sections"] = n["sections"] or sum(1 for p in missing if SECTION_RE.match(p))
+            log(f"[store] Recovered {len(missing)} items from the old history: " + ", ".join(sorted(missing)))
     seeded = []
     if not n["config"]:
         seed(store, config=True, sections=False)

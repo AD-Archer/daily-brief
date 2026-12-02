@@ -183,3 +183,24 @@ def test_import_replays_old_git_history_and_round_trips(tmp_path):
     assert n["history"] == 3 and n["sections"] == 1
     assert s2.snapshot() == s.snapshot()
     assert ContentHistory(s2).log() == h.log()
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+def test_missing_section_files_are_recovered_from_old_history(tmp_path):
+    old = tmp_path / "old"
+    (old / "sections").mkdir(parents=True)
+    git_dir = old / "data" / "history.git"
+    git_dir.parent.mkdir()
+    _git(git_dir, old, "init", "-q")
+    (old / "config.yaml").write_text("paper:\n  title: T\n")
+    (old / "sections" / "45-sports.md").write_text("---\ntitle: Sports\n---\nbrief\n")
+    (old / "sections" / "pages.yaml").write_text("- id: day\n  title: My Day\n")
+    _git(git_dir, old, "add", "-A", "-f")
+    _git(git_dir, old, "commit", "-q", "-m", "Start history")
+    shutil.rmtree(old / "sections")
+
+    s = Store(tmp_path / "db" / "paper.db")
+    first_run(s, old, log=lambda _: None)
+    assert [slug for slug, _, _ in s.list_sections()] == ["45-sports"]
+    assert s.get_doc("pages") == [{"id": "day", "title": "My Day"}]
+    assert [c["subject"] for c in ContentHistory(s).log()] == ["Start history"]
