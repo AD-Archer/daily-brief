@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import yaml from "js-yaml";
 import {
-  Accordion, ActionIcon, AppShell, Badge, Box, Button, Checkbox, Chip, Divider, Drawer, Group, Input, Loader, Menu, Modal,
-  NavLink, NumberInput, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, Title,
-  Tooltip,
+  Accordion, ActionIcon, AppShell, Badge, Box, Button, Checkbox, Divider, Drawer, Group, Input, Loader, Menu, Modal,
+  NavLink, NumberInput, ScrollArea, SegmentedControl, Select, SimpleGrid, Stack, Switch, TagsInput, Text, Textarea, TextInput,
+  Title, Tooltip,
 } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import {
   IconCopy, IconDots, IconFileText, IconHistory, IconPencil, IconPlayerPlay, IconPlus, IconSettings, IconTrash,
-  IconArrowsMove, IconEye, IconEyeOff, IconWand, IconArrowUp, IconArrowDown, IconDeviceTablet, IconX,
+  IconArrowsMove, IconEye, IconEyeOff, IconWand, IconArrowUp, IconArrowDown, IconDeviceTablet, IconX, IconChevronDown,
 } from "@tabler/icons-react";
-import { api, slugify, type DesignerDraft, type EditionInfo, type Idea, type PaperPage, type Section, type SectionMeta } from "../api";
+import { api, slugify, type HealthReport, type DesignerDraft, type EditionInfo, type Idea, type PaperPage, type Section, type SectionMeta } from "../api";
 import type { BuildApi, ProofApi, Shared } from "../App";
 import { ModelSelect } from "../ui/ModelSelect";
 import { ToolsBySource } from "../ui/ToolsBySource";
 import { OptionsForm } from "../ui/OptionsForm";
-
-const WEEKDAYS = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
+import { DaysPicker, describeDays, readDays } from "../ui/DaysPicker";
+import { WhenEditor, describeWhen } from "../ui/WhenEditor";
+import { SECTION_STATUS } from "../ui/ops";
 
 type Form = Section & {
   original: string | null;
@@ -52,6 +53,12 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
   const [designer, setDesigner] = useState<null | "new" | "edit">(null);
   const [pageDialog, setPageDialog] = useState<PaperPage | "new" | null>(null);
   const [renaming, setRenaming] = useState<Section | null>(null);
+  const [health, setHealth] = useState<Record<string, HealthReport["sections"][number]>>({});
+  useEffect(() => {
+    api<HealthReport>("/health/sections?days=7")
+      .then((r) => setHealth(Object.fromEntries(r.sections.map((x) => [x.slug, x]))))
+      .catch(() => {});
+  }, [previewKey]);
 
   const load = useCallback(async (pick?: string | null) => {
     const r = await api<{ sections: Section[] }>("/sections");
@@ -201,16 +208,35 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
     if (form?.original !== s.slug && okToLeave()) setForm({ ...s, original: s.slug });
     closeNav();
   };
-  const kindOf = (s: Section) => (s.meta.generator ? "No AI"
-    : s.meta.weekdays?.length ? `AI, ${s.meta.weekdays.map((d) => d[0].toUpperCase() + d.slice(1)).join(" ")}` : "AI");
+  const daysOf = (m: SectionMeta) => m.days ?? m.weekdays;
+  const kindOf = (s: Section) => {
+    const kind = s.meta.generator ? "No AI" : "AI";
+    return readDays(daysOf(s.meta)).mode === "all" ? kind : `${kind}, ${describeDays(daysOf(s.meta))}`;
+  };
+  /** A dot only when the last build had trouble with this section (failed, or nothing to print). */
+  const healthDot = (slug: string) => {
+    const h = health[slug];
+    if (!h || (h.last.status !== "failed" && h.last.status !== "empty")) return null;
+    const [words, tone] = SECTION_STATUS[h.last.status];
+    return (
+      <Tooltip label={`${words} in the last build${h.last.reason ? `: ${h.last.reason.slice(0, 120)}` : ""}`} multiline maw={300}>
+        <span className="dot" data-tone={tone || undefined} aria-label={words} style={{ marginLeft: 8, verticalAlign: "1px" }} />
+      </Tooltip>
+    );
+  };
   const proofShown = wide ? proof.shown : proofDrawer;
+  async function runThis(fresh: boolean) {
+    if (!form) return;
+    if (dirty && !(await save(form))) return;
+    build.start([form.slug], false, fresh).catch((e) => notifications.show({ color: "proof", message: String(e) }));
+  }
   const toggleProof = () => (wide ? proof.toggle() : setProofDrawer((o) => !o));
 
   return (
     <>
       {/* ---------------- folio: the paper's pages and sections, in reading order ---------------- */}
       <AppShell.Navbar className="shell-side">
-        <AppShell.Section hiddenFrom="md" px="md" pt="md">
+        <AppShell.Section hiddenFrom="lg" px="md" pt="md">
           {navTop}
           <Divider mt="md" color="var(--rule)" />
         </AppShell.Section>
@@ -250,7 +276,7 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
                       active={form?.original === s.slug}
                       variant="subtle"
                       data-off={s.meta.enabled === false || undefined}
-                      label={s.meta.title || s.slug}
+                      label={<>{s.meta.title || s.slug}{healthDot(s.slug)}</>}
                       rightSection={<span className="folio-kind">{kindOf(s)}</span>}
                       onClick={() => pick(s)}
                     />
@@ -322,10 +348,24 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
                     <IconDeviceTablet size={18} />
                   </ActionIcon>
                 </Tooltip>
-                <Button variant="light" ml={4} leftSection={runningThis ? <Loader size={14} /> : <IconPlayerPlay size={15} />} disabled={running || !!form.draftNote}
-                        onClick={async () => { if (dirty && !(await save(form))) return; build.start([form.slug]).catch((e) => notifications.show({ color: "proof", message: String(e) })); }}>
-                  {runningThis ? "Running" : "Run section"}
-                </Button>
+                <Group gap={0} wrap="nowrap" ml={4}>
+                  <Button variant="light" leftSection={runningThis ? <Loader size={14} /> : <IconPlayerPlay size={15} />} disabled={running || !!form.draftNote}
+                          style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }} onClick={() => runThis(false)}>
+                    {runningThis ? "Running" : "Run section"}
+                  </Button>
+                  <Menu position="bottom-end">
+                    <Menu.Target>
+                      <ActionIcon variant="light" size={36} disabled={running || !!form.draftNote} aria-label="More ways to run"
+                                  style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderLeft: "1px solid var(--leaf)" }}>
+                        <IconChevronDown size={15} />
+                      </ActionIcon>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <Menu.Item onClick={() => runThis(true)}>Run fresh</Menu.Item>
+                      <Menu.Label>Rewrites it even if nothing it reads has changed.</Menu.Label>
+                    </Menu.Dropdown>
+                  </Menu>
+                </Group>
               </Group>
             </Group>
 
@@ -395,17 +435,40 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
             )}
 
             <Group justify="space-between" align="flex-end" gap="lg" pt="lg" style={{ borderTop: "1px solid var(--rule)" }}>
-              <Box>
-                <Text fw={500} size="sm" mb={8}>Runs on</Text>
-                <Chip.Group multiple value={form.meta.weekdays ?? []} onChange={(v) => setMeta({ weekdays: v.length ? v : undefined })}>
-                  <Group gap={6}>{WEEKDAYS.map(([v, l]) => <Chip key={v} value={v} size="sm" variant="light">{l}</Chip>)}</Group>
-                </Chip.Group>
-                <Text size="xs" c="dimmed" mt={6}>None picked means every day.</Text>
-              </Box>
+              <DaysPicker label="Runs on" value={daysOf(form.meta)}
+                          onChange={(days) => setMeta({ days, weekdays: undefined })} />
               <Switch label={form.meta.enabled === false ? "Off" : "In the paper"} checked={form.meta.enabled !== false}
                       onChange={(e) => setMeta({ enabled: e.currentTarget.checked ? undefined : false })} />
             </Group>
-            <Accordion variant="filled" chevronPosition="left">
+            <Accordion variant="filled" chevronPosition="left" multiple>
+              <Accordion.Item value="when">
+                <Accordion.Control>
+                  <Text size="sm" c="dimmed">{form.meta.when && Object.keys(form.meta.when).length ? `Only when there's ${describeWhen(form.meta.when)}` : "Only when (conditions)"}</Text>
+                </Accordion.Control>
+                <Accordion.Panel>
+                  <WhenEditor value={form.meta.when} onChange={(when) => setMeta({ when })} />
+                </Accordion.Panel>
+              </Accordion.Item>
+              {!gen && (
+                <Accordion.Item value="reuse">
+                  <Accordion.Control>
+                    <Text size="sm" c="dimmed">{form.meta.reuse_if_unchanged === false ? "Rewritten every build" : "Reused when nothing changed"}</Text>
+                  </Accordion.Control>
+                  <Accordion.Panel>
+                    <Stack gap="md">
+                      <Switch label="Reprint the last cards when nothing it reads has changed"
+                              description="Each build first repeats the section's tool calls without the model. If every result is the same, the cards are reprinted and no tokens are spent."
+                              checked={form.meta.reuse_if_unchanged !== false}
+                              onChange={(e) => setMeta({ reuse_if_unchanged: e.currentTarget.checked ? undefined : false })} />
+                      {form.meta.reuse_if_unchanged !== false && (
+                        <TagsInput label="Fields to ignore when comparing" placeholder={form.meta.reuse_ignore?.length ? "" : "updated_at, fetched_at"}
+                                   description="Keys in the tool results that change on every call without meaning anything new."
+                                   value={form.meta.reuse_ignore ?? []} onChange={(v) => setMeta({ reuse_ignore: v.length ? v : undefined })} />
+                      )}
+                    </Stack>
+                  </Accordion.Panel>
+                </Accordion.Item>
+              )}
               <Accordion.Item value="adv">
                 <Accordion.Control><Text size="sm" c="dimmed">Position and file</Text></Accordion.Control>
                 <Accordion.Panel>
@@ -676,6 +739,10 @@ function PageModal({ page, shared, onClose }: { page: PaperPage | "new" | null; 
                      value={p.model ?? ""} onChange={(id) => setP({ ...p, model: id || undefined })}
                      models={shared.models} tests={shared.tests} testing={shared.testing} onTest={shared.testModel}
                      defaultLabel={`Same as reporters (${shared.roleModel("reporter") || "not set"})`} />
+        <DaysPicker label="In the paper on" description="On other days the whole page and its sections are left out."
+                    value={p.days} onChange={(days) => setP({ ...p, days })} />
+        <DaysPicker label="Leads the paper on" description="On these days the page moves to the front." allLabel="Never"
+                    value={p.lead_on} onChange={(lead_on) => setP({ ...p, lead_on })} />
         <Group justify="flex-end"><Button variant="subtle" color="pencil" onClick={onClose}>Cancel</Button><Button disabled={!p.title.trim()} onClick={submit}>{isNew ? "Add page" : "Save"}</Button></Group>
       </Stack>
     </Modal>
