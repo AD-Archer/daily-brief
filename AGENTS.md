@@ -36,13 +36,29 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - `travel.py` + `itinerary.py`: weekly calendar scan → the itinerary document in the store (flights parsed exactly, other trips
   via the utility model). Stays are detected/confirmed/edited/dismissed; scans keep the reader's decisions. The
   weather generator prefers the reviewed itinerary over its own calendar guesses.
-- Scheduler (in `web.py`): `schedule.build` ("06:30", daily) and `schedule.travel_scan` ("sun 18:00") in config.
+- `jobs.py`: the job registry (build, sections, send, travel_scan, backup, export; hidden restore) and the
+  scheduler. Jobs in the same lane never overlap; every run is a `job_runs` row (trigger schedule/ui/api/mcp/cli,
+  status, log tail, error, result). Schedules are `schedule.<job>` in plain English, parsed by `schedule.py` (no LLM;
+  extend its tests in tests/test_schedule.py when adding phrases). Scheduler state is the `scheduler` state blob.
+- `travelplan.py`: the build schedule follows the reviewed itinerary: times are local to the stay's place (geocoded
+  timezone), travel days use where you wake up, and the build moves to 90 min before a first-leg departure.
+  The travel scan stores `flights` (dep/arr) in the itinerary for this.
+- `auth.py`: ADMIN_TOKEN (generated into .env on first start; `off` disables) for /api and /mcp; job tokens
+  (`kut_…`, SHA-256 hashed in `job_tokens`) may only start jobs (`POST /api/jobs/<job>/run`, `GET /run/<job>?token=`)
+  and use the clipping/highlight intake. `GET /api/health` is public.
+- `fallback.py` + `agent.chat()`: per-role backup models (`llm.fallbacks.<role>` then `.default`; else, for reporter
+  and designer, models that passed the tool test). Pass `role=` to `chat()`; `run_agent` defaults to "reporter".
+  Failovers go to the caller (`on_failover`), else the build's `fallback.sink`, and to `alerts.py` (ntfy).
+- `alerts.py`: ntfy alerts (`alerts.ntfy.url`, toggles on_failure / on_source_offline / on_model_failover /
+  on_ready), deduplicated. Build alerts are sent from `pipeline.build_edition`, other jobs' failures from jobs.py.
+- `db_backups.py`: SQLite online-backup snapshots in data/backups (14 daily + 8 weekly), restore with a
+  pre-restore snapshot. `backup.py` is the plain-file import/export.
 - `designer.py`: the section designer (one LLM call): drafts/edits a section from a plain request, or suggests ideas,
   using only real tools/generators. Validated before it reaches the UI.
 - `builtin_tools.py`: keyless tools (weather via Open-Meteo, RSS, `web_search` via DuckDuckGo's HTML page cached a
   day in data/cache/search, `fetch_page` readable text via trafilatura). Server name `builtin`. Keep this tiny:
   anything needing an account belongs in an MCP server.
-- `agent.py`: plain tool-calling loop over any OpenAI-compatible `chat.completions` endpoint.
+- `agent.py`: plain tool-calling loop over any OpenAI-compatible `chat.completions` endpoint; `chat()` adds backup models.
 - `editor.py`: `Newsroom` runs one agent per section (in parallel), then a front-page pass
   (headline, dek, lead card). Agents must reply with `{"cards": [...]}` JSON.
 - `conditions.py`: `days:` (sections and pages: `weekdays` | `weekends` | `[mon, …]`; sections' older `weekdays:`
@@ -69,7 +85,10 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - `pipeline.py`: build → save → render → send, shared by the CLI and web. `--only` re-runs sections and merges them into
   today's saved edition, then rewrites the front page.
 - `web.py`: Starlette app. `/` = static `output/`, `/settings/` = built React UI, `/api/*` = JSON API (settings, sections,
-  LLM model list/test, MCP test, build jobs, send). Optional `ADMIN_TOKEN` guards `/api`.
+  LLM model list/test, MCP test, build jobs, send). The operations endpoints (health, jobs, tokens, schedules,
+  backups, alerts) sit together in one block. `AdminAuth` guards `/api` and `/mcp` (see auth.py).
+- Docker: `Dockerfile` (node build of web/, then python + uv, non-root, project root /paper as a volume) and
+  `docker-compose.yml`.
 - `settings.py`: comment-preserving settings writes (ruamel, on the YAML text in the store; `version` is a revision
   counter for stale-write 409s), `.env` edits, section CRUD.
 - `web/`: React + Vite + TS editor built on Mantine 7 + Tabler icons (no emoji anywhere, in the UI or the paper).
