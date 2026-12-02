@@ -96,7 +96,8 @@ export default function ControlView() {
             <Stack>
               <Title order={2}>A token is needed</Title>
               <Text size="sm" c="dimmed">
-                Paste a job token from Operations, Remote access in the editor. Or open the control link made with it, and bookmark that.
+                Make a job token in the editor (Operations, then Remote access) and paste it here. Or open the control link it
+                gives you, and bookmark that.
               </Text>
               <PasswordInput label="Job token" placeholder="kut_" value={pasted} onChange={(e) => setPasted(e.currentTarget.value)} autoFocus />
               <Button type="submit" size="md" disabled={!pasted.trim()}>Continue</Button>

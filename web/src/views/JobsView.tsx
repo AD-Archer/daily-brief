@@ -172,7 +172,7 @@ function ScheduleField({ job, travelNote, onSaved }: { job: Job; travelNote: str
   return (
     <Stack gap={8}>
       <TextInput label="Schedule" value={text} placeholder="off" onChange={(e) => setText(e.currentTarget.value)}
-                 error={error || undefined} aria-describedby={`sched-${job.name}`}
+                 error={error ? `${error} Until it reads well, the schedule stays as it was.` : undefined} aria-describedby={`sched-${job.name}`}
                  rightSection={state === "saving" ? <Loader size={14} /> : undefined} />
       {preview && !error && (
         <Box id={`sched-${job.name}`}>
@@ -181,17 +181,22 @@ function ScheduleField({ job, travelNote, onSaved }: { job: Job; travelNote: str
           ) : (
             <Stack gap={4}>
               <Text size="sm">{preview.description}. {state === "saved" ? <Text span c="dimmed" size="sm">Saved.</Text> : null}</Text>
-              <Text size="sm" c="dimmed" className="tnum">
-                Next: {(preview.runs ?? []).map((r) => wallClock(r.at)
-                  + (r.timezone !== preview.home_timezone ? ` (${r.place || zoneCity(r.timezone)} time)` : "")).join("; ")}
-              </Text>
+              <Text size="sm" c="dimmed" mt={2}>Next runs</Text>
+              <Stack gap={0} component="ul" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+                {(preview.runs ?? []).map((r) => (
+                  <Text key={r.at} component="li" size="sm" className="tnum">
+                    {wallClock(r.at)}
+                    {r.timezone !== preview.home_timezone && <Text span size="sm" c="dimmed">, {r.place || zoneCity(r.timezone)} time</Text>}
+                    {r.departure && <Text span size="sm" c="dimmed">, before a {wallClock(r.departure).split(" at ")[1]} flight</Text>}
+                  </Text>
+                ))}
+              </Stack>
             </Stack>
           )}
           {preview.follows_itinerary && !preview.off && (
-            <Text size="xs" c="dimmed" mt={6} className="measure">
-              Follows your itinerary: times are local to wherever you wake up, and on a day you fly the build runs at least
-              90 minutes before departure.
-              {away.length ? ` ${away.length} of these ${away.length === 1 ? "is" : "are"} moved by a trip.` : ""}
+            <Text size="xs" c="dimmed" mt={8} className="measure">
+              {away.length ? "These follow your itinerary: " : "Follows your itinerary: "}times are local to wherever you wake
+              up, and on a day you fly the build runs at least 90 minutes before departure.
               {travelNote ? ` ${travelNote}` : ""}
             </Text>
           )}

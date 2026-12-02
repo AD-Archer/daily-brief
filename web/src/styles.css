@@ -66,6 +66,14 @@ html:root[data-mantine-color-scheme="light"] { --mantine-color-moss-light-color:
 .mantine-Button-root[data-variant="default"], .mantine-ActionIcon-root[data-variant="default"] {
   background-color: var(--leaf); border: 1px solid var(--rule); color: var(--ink);
 }
+/* Disabled controls fade into the paper instead of Mantine's cool grey. */
+html:root[data-mantine-color-scheme] {
+  --mantine-color-disabled: var(--well); --mantine-color-disabled-color: var(--pencil); --mantine-color-disabled-border: transparent;
+  --mantine-color-error: var(--proof);
+}
+.mantine-Button-root[data-variant="default"]:disabled, .mantine-ActionIcon-root[data-variant="default"]:disabled {
+  color: var(--pencil); opacity: 0.6;
+}
 .mantine-Button-root[data-variant="default"]:not(:disabled):hover,
 .mantine-ActionIcon-root[data-variant="default"]:not(:disabled):hover { background-color: var(--well); }
 .mantine-InputWrapper-description { margin-bottom: 6px; line-height: 1.45; }
