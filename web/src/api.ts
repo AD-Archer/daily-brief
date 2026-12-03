@@ -63,6 +63,42 @@ export type FieldSpec = {
   line?: 1 | 2;
 };
 
+export type ResearchTask = {
+  id: number;
+  title: string;
+  program: string;
+  goal: string;
+  location: string;
+  servers: string[];
+  leads_per_run: number;
+  max_steps: number;
+  enabled: boolean;
+  leads: number;
+  new_leads: number;
+  last_run_at: string | null;
+  last_result: string;
+};
+
+export type ResearchLead = {
+  id: number;
+  task_id: number;
+  name: string;
+  kind: string;
+  url: string;
+  location: string;
+  contact_name: string;
+  email: string;
+  phone: string;
+  why: string;
+  next_step: string;
+  sources: string[];
+  status: string;
+  notes: string;
+  found_at: string;
+};
+
+export type ResearchState = { tasks: ResearchTask[]; leads: ResearchLead[]; statuses: Record<string, string>; schedule: string };
+
 export type Stay = {
   id: string;
   place: string;

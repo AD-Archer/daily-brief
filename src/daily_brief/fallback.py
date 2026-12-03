@@ -25,7 +25,7 @@ from typing import Any, Callable
 import httpx
 from openai import APIConnectionError, APIStatusError, APITimeoutError
 
-AUTO_ROLES = ("reporter", "designer")
+AUTO_ROLES = ("reporter", "designer", "researcher")
 AUTO_MAX = 3
 DOWN_SECONDS = {"hard": 15 * 60, "soft": 2 * 60}
 

@@ -5,6 +5,7 @@ What lives here:
   sections    one row per section: front matter (JSON) + the brief
   editions    every built edition (Edition.to_dict() JSON), keyed by id: the date, or "<date>-v<n>" for a later
               build the same day
+  research_tasks / research_leads  the research bot: standing tasks and every lead it found, with your status
   feeds / feed_items  the built-in feed reader: subscriptions and every item seen, with the edition that printed it
   state       small JSON blobs: generator day-over-day state, scheduler bookkeeping
   changesets  version history: batches of changes, each with per-path before/after snapshots
@@ -197,6 +198,46 @@ MIGRATIONS: list[str] = [
         UNIQUE (feed_url, guid)
     );
     CREATE INDEX IF NOT EXISTS feed_items_unread ON feed_items(printed_in, published);
+    """,
+    # The research bot (research.py): standing tasks, and the leads they find.
+    """
+    CREATE TABLE IF NOT EXISTS research_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        program TEXT NOT NULL DEFAULT '',
+        goal TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',
+        servers TEXT NOT NULL DEFAULT '[]',
+        leads_per_run INTEGER NOT NULL DEFAULT 5,
+        max_steps INTEGER NOT NULL DEFAULT 30,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_run_at TEXT,
+        last_result TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS research_leads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER NOT NULL REFERENCES research_tasks(id) ON DELETE CASCADE,
+        key TEXT NOT NULL,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '',
+        contact_name TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        why TEXT NOT NULL DEFAULT '',
+        next_step TEXT NOT NULL DEFAULT '',
+        sources TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'new',
+        notes TEXT NOT NULL DEFAULT '',
+        found_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        printed_in TEXT,
+        UNIQUE (task_id, key)
+    );
+    CREATE INDEX IF NOT EXISTS research_leads_by_task ON research_leads(task_id, status, id);
     """,
 ]
 
@@ -526,6 +567,117 @@ class Store:
         with self._tx(write=True) as db:
             db.executemany("UPDATE clippings SET status = 'delivered', delivered_on = ? WHERE id = ?",
                            [(date, i) for i in ids])
+
+    # --- research bot (research.py) ---------------------------------------------------------------------------
+
+    _TASK_FIELDS = ("title", "program", "goal", "location", "servers", "leads_per_run", "max_steps", "enabled")
+
+    @staticmethod
+    def _task_row(r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        d["servers"] = json.loads(d.get("servers") or "[]")
+        d["enabled"] = bool(d["enabled"])
+        return d
+
+    def list_research_tasks(self) -> list[dict[str, Any]]:
+        with self._tx() as db:
+            rows = db.execute(
+                "SELECT t.*, (SELECT COUNT(*) FROM research_leads l WHERE l.task_id = t.id) AS leads, "
+                "(SELECT COUNT(*) FROM research_leads l WHERE l.task_id = t.id AND l.status = 'new') AS new_leads "
+                "FROM research_tasks t ORDER BY t.id").fetchall()
+        return [self._task_row(r) for r in rows]
+
+    def get_research_task(self, task_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            r = db.execute("SELECT * FROM research_tasks WHERE id = ?", (task_id,)).fetchone()
+        return self._task_row(r) if r else None
+
+    def save_research_task(self, fields: dict[str, Any], task_id: int | None = None) -> int:
+        vals = {k: fields[k] for k in self._TASK_FIELDS if k in fields}
+        if "servers" in vals:
+            vals["servers"] = json.dumps(list(vals["servers"] or []))
+        if "enabled" in vals:
+            vals["enabled"] = 1 if vals["enabled"] else 0
+        now = now_iso()
+        with self._tx(write=True) as db:
+            if task_id is None:
+                vals.setdefault("title", "Research")
+                cols = [*vals, "created_at", "updated_at"]
+                cur = db.execute(f"INSERT INTO research_tasks ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                                 (*vals.values(), now, now))
+                return int(cur.lastrowid or 0)
+            if vals:
+                db.execute(f"UPDATE research_tasks SET {', '.join(f'{k} = ?' for k in vals)}, updated_at = ? "
+                           "WHERE id = ?", (*vals.values(), now, task_id))
+            return task_id
+
+    def delete_research_task(self, task_id: int) -> bool:
+        with self._tx(write=True) as db:
+            db.execute("DELETE FROM research_leads WHERE task_id = ?", (task_id,))
+            return db.execute("DELETE FROM research_tasks WHERE id = ?", (task_id,)).rowcount > 0
+
+    def finish_research_run(self, task_id: int, result: str) -> None:
+        with self._tx(write=True) as db:
+            db.execute("UPDATE research_tasks SET last_run_at = ?, last_result = ? WHERE id = ?",
+                       (now_iso(), result[:1000], task_id))
+
+    @staticmethod
+    def _lead_row(r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        d["sources"] = json.loads(d.get("sources") or "[]")
+        return d
+
+    def add_research_lead(self, task_id: int, lead: dict[str, Any]) -> tuple[int, bool]:
+        """Store a lead under its dedupe `key`; returns (id, created). A lead already known is left as it was."""
+        cols = ("key", "name", "kind", "url", "location", "contact_name", "email", "phone", "why", "next_step")
+        now = now_iso()
+        with self._tx(write=True) as db:
+            cur = db.execute(
+                f"INSERT OR IGNORE INTO research_leads (task_id, {', '.join(cols)}, sources, found_at, updated_at) "
+                f"VALUES (?, {', '.join('?' * len(cols))}, ?, ?, ?)",
+                (task_id, *(str(lead.get(c) or "") for c in cols), json.dumps(lead.get("sources") or []), now, now))
+            if cur.rowcount:
+                return int(cur.lastrowid or 0), True
+            r = db.execute("SELECT id FROM research_leads WHERE task_id = ? AND key = ?",
+                           (task_id, lead["key"])).fetchone()
+            return int(r[0]), False
+
+    def list_research_leads(self, task_id: int | None = None, status: str | None = None,
+                            limit: int = 500) -> list[dict[str, Any]]:
+        q, args = "SELECT * FROM research_leads WHERE 1 = 1", []
+        if task_id is not None:
+            q += " AND task_id = ?"
+            args.append(task_id)
+        if status:
+            q += " AND status = ?"
+            args.append(status)
+        with self._tx() as db:
+            return [self._lead_row(r) for r in db.execute(q + " ORDER BY id DESC LIMIT ?", (*args, limit))]
+
+    def get_research_lead(self, lead_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            r = db.execute("SELECT * FROM research_leads WHERE id = ?", (lead_id,)).fetchone()
+        return self._lead_row(r) if r else None
+
+    def update_research_lead(self, lead_id: int, **fields: str) -> bool:
+        cols = [k for k in fields if k in ("status", "notes", "next_step", "contact_name", "email", "phone")]
+        if not cols:
+            return False
+        with self._tx(write=True) as db:
+            return db.execute(f"UPDATE research_leads SET {', '.join(f'{k} = ?' for k in cols)}, updated_at = ? "
+                              "WHERE id = ?", (*(str(fields[k]) for k in cols), now_iso(), lead_id)).rowcount > 0
+
+    def leads_for_edition(self, edition: str, limit: int) -> list[dict[str, Any]]:
+        """New leads no edition has printed yet, plus those `edition` printed (so a rebuild keeps them)."""
+        with self._tx() as db:
+            rows = db.execute("SELECT * FROM research_leads WHERE (printed_in IS NULL AND status = 'new') "
+                              "OR printed_in = ? ORDER BY task_id, id LIMIT ?", (edition, limit)).fetchall()
+        return [self._lead_row(r) for r in rows]
+
+    def mark_leads_printed(self, ids: list[int], edition: str) -> None:
+        with self._tx(write=True) as db:
+            db.execute("UPDATE research_leads SET printed_in = NULL WHERE printed_in = ?", (edition,))
+            db.executemany("UPDATE research_leads SET printed_in = ? WHERE id = ?", [(edition, i) for i in ids])
 
     # --- feed reader (feeds.py) ------------------------------------------------------------------------------
 

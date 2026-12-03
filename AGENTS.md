@@ -18,7 +18,7 @@ This project is meant to be extended by AI. Most changes should be **config or p
   OpenAI function tools named `<server>__<tool>`. A server that fails is recorded in `hub.errors`, never fatal.
   Uses MCP Python SDK **2.x** (`streamable_http_client`, `input_schema`, `is_error`, `structured_content`).
 - `generators/`: zero-token sections in plain Python (`weather`, `phantom`, `sports`, `news`, `clippings`, `trip`,
-  `week`, `money_month`, `watch`, `events`, `puzzle` (bundled `words.txt`, `quotes.txt`; cards of kind `puzzle`
+  `week`, `money_month`, `watch`, `events`, `research`, `puzzle` (bundled `words.txt`, `quotes.txt`; cards of kind `puzzle`
   print as a centred block), `comics`, `feeds`). A module defines
   NAME, DESCRIPTION, DEFAULT_OPTIONS and `async build(ctx) -> list[Card]`; ctx can call MCP tools directly
   (`ctx.tool(...)`), fetch images and keep day-over-day state. `ctx.edition` is the id of the edition being built (rebuilding it keeps the id; use it,
@@ -48,10 +48,17 @@ This project is meant to be extended by AI. Most changes should be **config or p
   `pick` (utility model) chooses whole articles and summaries against the section's `interests`; `summarize` writes
   summaries from the article text only. Builtin tools `feed_unread`/`feed_article`/`mark_feed_read`; paper MCP
   `list_feeds`/`subscribe_feed`/`unsubscribe_feed`/`import_opml`.
+- `research.py`: the research bot. Standing tasks (`research_tasks`) are worked on by the `research` job (nightly by
+  default, `schedule.research`) with the `researcher` model role: web search + page reading (+ any MCP servers the
+  task names) and two tools of its own, `known_leads` and `save_lead`. `LeadDesk` only saves a lead when the agent
+  opened a page about it this run, and drops an email/phone/contact name that isn't on a page it opened; leads are
+  deduplicated per task by website (or name, for directory sites). The `research` generator prints new leads once
+  (`printed_in` = edition id); the Research view (`/api/research…`, CSV export) and paper MCP tools
+  (`create_research_task`, `list_leads`, `update_lead`, `run_research`…) manage tasks and lead status.
 - `travel.py` + `itinerary.py`: weekly calendar scan → the itinerary document in the store (flights parsed exactly, other trips
   via the utility model). Stays are detected/confirmed/edited/dismissed; scans keep the reader's decisions. The
   weather generator prefers the reviewed itinerary over its own calendar guesses.
-- `jobs.py`: the job registry (build, sections, send, travel_scan, backup, export; hidden restore) and the
+- `jobs.py`: the job registry (build, sections, send, travel_scan, research, backup, export; hidden restore) and the
   scheduler. Jobs in the same lane never overlap; every run is a `job_runs` row (trigger schedule/ui/api/mcp/cli,
   status, log tail, error, result). Schedules are `schedule.<job>` in plain English, parsed by `schedule.py` (no LLM;
   extend its tests in tests/test_schedule.py when adding phrases). Scheduler state is the `scheduler` state blob.

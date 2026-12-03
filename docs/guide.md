@@ -246,6 +246,7 @@ existing sections are never overwritten, so it is safe to run again). `--list` s
 | `puzzle`            | Back Page          | every day                     | `puzzle` generator                  |
 | `comics`            | Back Page          | every day                     | `comics` generator                  |
 | `your-feeds`        | Your Reading       | every day                     | `feeds` generator + utility model   |
+| `research-leads`    | Work               | every day                     | `research` generator (bot runs 1:00)|
 
 Phantom (review queue over 30 days) and sports (games over .500) also print small greyscale charts.
 
@@ -279,6 +280,18 @@ summaries.
 
 AI sections and the Ask chat can read the same items with the built-in `feed_unread`, `feed_article` and
 `mark_feed_read` tools; `list_feeds`, `subscribe_feed`, `unsubscribe_feed` and `import_opml` manage subscriptions.
+
+### The research bot
+
+Give it standing tasks in the **Research** view (or ask the Ask chat: "research cheap catering for Phantom in
+Burlington"): a title, what you need, the program and where. The `research` job works on every enabled task
+(`schedule.research`, every day at 1:00 by default; "every 3 hours" works too) with the `researcher` model role
+(falls back to `llm.model`). Each run searches the web, opens pages and saves up to `leads per run` new leads, with
+why they fit, a concrete next step, and the pages that show it. It can't make leads up: a lead is only kept when it
+opened a page about it, and an email, phone or name is only kept when it is on one of those pages. Nothing is found
+twice. Track each lead's status (worth a try, contacted, replied, yes, said no, not useful) and notes in the view or
+with the `update_lead` tool, export them as CSV, and add the `research-leads` recipe to print new leads in the paper.
+"Effort" (steps per run) is the cost dial.
 
 ### Read later and highlights
 
