@@ -9,6 +9,7 @@ also keeps replays for section reuse stable within the day. fetch_page returns a
 from __future__ import annotations
 
 import asyncio
+import calendar
 import hashlib
 import html
 import json
@@ -78,7 +79,7 @@ async def read_rss(url: str, limit: int = 8, max_age_hours: int = 48) -> str:
     out = [f"Feed: {feed.feed.get('title', url)}"]
     for e in feed.entries:
         ts = e.get("published_parsed") or e.get("updated_parsed")
-        if ts and time.mktime(ts) < cutoff:
+        if ts and calendar.timegm(ts) < cutoff:
             continue
         summary = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", e.get("summary") or "")).split())[:300]
         img = next((m.get("url") for m in (e.get("media_thumbnail") or []) + (e.get("media_content") or []) if m.get("url")), None)
@@ -256,6 +257,50 @@ async def read_editions(days: int = 7, section: str = "") -> str:
     return "\n\n".join(out)
 
 
+async def feed_unread(limit: int = 30, poll: bool = True) -> str:
+    """Unread items from the reader's own feed subscriptions (feeds.py), newest first."""
+    from . import feeds
+    from .store import open_store
+
+    store = open_store(_project_root())
+    subs = feeds.subscriptions(store)
+    if not subs:
+        return "No feed subscriptions yet (add a 'Your feeds' section, or use subscribe_feed)."
+    if poll:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as http:
+            await feeds.poll(store, http, subs, log=lambda _m: None)
+    items = store.unread_feed_items([f["url"] for f in subs], feeds.since(24 * 7), limit=max(1, min(int(limit), 100)))
+    if not items:
+        return "Nothing unread in the feeds."
+    return "\n".join(f"[{i['id']}] {i['title']} ({i['feed_title']}, {i['published'][:10]})\n    {i['url']}"
+                     + (f"\n    {i['summary'][:200]}" if i["summary"] else "") for i in items)
+
+
+async def feed_article(item_id: int, max_chars: int = 12000) -> str:
+    """The whole article behind one feed item (by the id feed_unread shows)."""
+    from . import feeds
+    from .store import open_store
+
+    it = open_store(_project_root()).get_feed_item(int(item_id))
+    if not it:
+        return f"TOOL ERROR: no feed item {item_id}"
+    async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as http:
+        text = await feeds.article(http, it["url"]) or it["summary"]
+    max_chars = max(1000, min(int(max_chars or 12000), 40000))
+    if len(text) > max_chars:
+        text = text[:max_chars].rsplit(" ", 1)[0] + "\n…[cut]"
+    return f"{it['title']}\n{it['feed_title']} | {it['url']}\n\n{text}"
+
+
+async def mark_feed_read(item_ids: list[int]) -> str:
+    """Mark feed items as read so the paper won't print them."""
+    from .store import open_store
+
+    ids = [int(i) for i in item_ids or []]
+    open_store(_project_root()).mark_feed_items_read(ids)
+    return f"Marked {len(ids)} item(s) read."
+
+
 BUILTIN_TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_itinerary",
@@ -303,6 +348,39 @@ BUILTIN_TOOLS: list[dict[str, Any]] = [
             "required": ["url"],
         },
         "fn": read_rss,
+    },
+    {
+        "name": "feed_unread",
+        "description": "Unread items from the reader's own RSS subscriptions (the paper's feed reader), newest "
+                       "first, with ids. Items the paper already printed are not listed.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "default": 30, "maximum": 100},
+                "poll": {"type": "boolean", "default": True, "description": "Check the feeds for new items first"},
+            },
+        },
+        "fn": feed_unread,
+    },
+    {
+        "name": "feed_article",
+        "description": "The whole article behind one feed item, by its id from feed_unread.",
+        "parameters": {
+            "type": "object",
+            "properties": {"item_id": {"type": "integer"}, "max_chars": {"type": "integer", "default": 12000}},
+            "required": ["item_id"],
+        },
+        "fn": feed_article,
+    },
+    {
+        "name": "mark_feed_read",
+        "description": "Mark feed items as read (by id) so the paper won't print them.",
+        "parameters": {
+            "type": "object",
+            "properties": {"item_ids": {"type": "array", "items": {"type": "integer"}}},
+            "required": ["item_ids"],
+        },
+        "fn": mark_feed_read,
     },
     {
         "name": "web_search",

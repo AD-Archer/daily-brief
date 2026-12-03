@@ -59,6 +59,8 @@ export type FieldSpec = {
   fields?: FieldSpec[];
   add_label?: string;
   wide?: boolean;
+  /** In a list row: 2 puts the field on a second line under the others (longer per-row settings). */
+  line?: 1 | 2;
 };
 
 export type Stay = {
@@ -132,7 +134,9 @@ export type BuildState = {
 };
 
 export type EditionInfo = {
+  id: string; // "2026-12-02", or "2026-12-02-v2" for a later build that day (also the file name)
   date: string;
+  version: number;
   headline: string;
   dek: string;
   generated_at: string;

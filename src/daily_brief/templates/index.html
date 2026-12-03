@@ -23,12 +23,12 @@
   <section class="latest{% if e.hero %} has-hero{% endif %}" aria-labelledby="latest-title">
     <div>
       <p class="edition-date">Latest edition, {{ e.date_long }}</p>
-      <h2 class="headline" id="latest-title"><a href="editions/{{ e.date }}.html">{{ e.headline | plain }}</a></h2>
+      <h2 class="headline" id="latest-title"><a href="editions/{{ e.id }}.html">{{ e.headline | plain }}</a></h2>
       {% if e.dek %}<p class="dek">{{ e.dek | plain }}</p>{% endif %}
       <ul class="actions">
-        <li><a class="button primary" href="editions/{{ e.date }}.html">Read today's paper</a></li>
-        {% if e.has_epub %}<li><a class="button" href="editions/{{ e.date }}.epub" download>Download EPUB</a></li>{% endif %}
-        {% if e.has_pdf %}<li><a class="button" href="editions/{{ e.date }}.pdf">Print PDF</a></li>{% endif %}
+        <li><a class="button primary" href="editions/{{ e.id }}.html">Read today's paper</a></li>
+        {% if e.has_epub %}<li><a class="button" href="editions/{{ e.id }}.epub" download>Download EPUB</a></li>{% endif %}
+        {% if e.has_pdf %}<li><a class="button" href="editions/{{ e.id }}.pdf">Print PDF</a></li>{% endif %}
       </ul>
       {% if e.glance %}
       <div class="glance">
@@ -52,10 +52,10 @@
     {% for e in editions[1:] %}
       <li>
         <span class="when">{{ e.date_long }}</span>
-        <span class="what"><a href="editions/{{ e.date }}.html">{{ e.headline | plain }}</a>
+        <span class="what"><a href="editions/{{ e.id }}.html">{{ e.headline | plain }}</a>
           {% if e.dek %}<p>{{ e.dek | plain }}</p>{% endif %}</span>
-        <span class="get">{% if e.has_epub %}<a href="editions/{{ e.date }}.epub" download aria-label="EPUB of {{ e.date_long }}">EPUB</a>{% endif %}
-          {%- if e.has_pdf %}<a href="editions/{{ e.date }}.pdf" aria-label="PDF of {{ e.date_long }}">PDF</a>{% endif %}</span>
+        <span class="get">{% if e.has_epub %}<a href="editions/{{ e.id }}.epub" download aria-label="EPUB of {{ e.date_long }}">EPUB</a>{% endif %}
+          {%- if e.has_pdf %}<a href="editions/{{ e.id }}.pdf" aria-label="PDF of {{ e.date_long }}">PDF</a>{% endif %}</span>
       </li>
     {% endfor %}
     </ul>

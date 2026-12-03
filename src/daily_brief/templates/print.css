@@ -100,6 +100,10 @@ h1, h2, h3, h4, h5 { break-after: avoid; hyphens: manual; text-wrap: balance; bo
 .photo { margin: 3pt 0 6pt; break-inside: avoid; }
 .photo img { display: block; max-width: 100%; max-height: {{ "2.4in" if size == "a5" else "2.6in" }}; width: auto; height: auto; }
 .caption { margin: 2pt 0 0; font-size: .78em; font-style: italic; color: #333; }
+.photo.full img { margin: 0 auto; max-height: 7in; }
+.photo.full .caption { text-align: center; }
+.card.puzzle { text-align: center; }
+.card.puzzle .items { list-style: none; padding-left: 0; letter-spacing: .12em; }
 
 .table { margin: 3pt 0 5pt; }
 table { width: 100%; border-collapse: collapse; font-size: .86em; font-variant-numeric: lining-nums tabular-nums; break-inside: avoid; }

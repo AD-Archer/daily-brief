@@ -58,6 +58,8 @@ class GeneratorContext:
     project_root: Path | None = None
     log: Callable[[str], None] = print
     notes: list[str] = field(default_factory=list)
+    edition: str = ""  # id of the edition being built ("2026-12-02", "2026-12-02-v2"); rebuilding it keeps the id
+    cfg: dict[str, Any] = field(default_factory=dict)  # the full settings (model roles, timezone…)
 
     async def tool(self, tool: str, args: dict[str, Any] | None = None, server: str | None = None) -> Any:
         """Call an MCP tool directly and get parsed JSON back."""

@@ -54,7 +54,7 @@ async def _build(cfg: dict[str, Any], only: list[str] | None, send: bool, log: C
     for n in ed.notes:
         log(f"note: {n}")
     if send:
-        send_latest(cfg, ed.date)
+        send_latest(cfg, ed.id)
         log("Sent to Kindle.")
     return ed
 
@@ -64,5 +64,6 @@ def send_latest(cfg: dict[str, Any], date: str | None = None) -> str:
 
     ed = load_edition(cfg, date)
     _, out = paths(cfg)
-    send_to_kindle(cfg, out / "editions" / f"{ed.date}.epub", f"{ed.title} {ed.date}")
-    return ed.date
+    label = ed.date + (f" (Edition {ed.version})" if ed.version > 1 else "")
+    send_to_kindle(cfg, out / "editions" / f"{ed.id}.epub", f"{ed.title} {label}")
+    return ed.id

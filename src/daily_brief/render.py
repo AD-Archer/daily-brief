@@ -156,15 +156,20 @@ def _date_long(ed: Edition) -> str:
     return datetime.strptime(ed.date, "%Y-%m-%d").strftime("%A, %B %-d, %Y")
 
 
+def _edition_label(ed: Edition) -> str:
+    """The date, plus the edition number for a later build the same day (cover, OPDS, archive)."""
+    return _date_long(ed) + (f", Edition {ed.version}" if ed.version > 1 else "")
+
+
 def paths(cfg: dict[str, Any]) -> tuple[Path, Path]:
     r = root(cfg)
     return r / "data" / "editions", r / "output"
 
 
 def save_edition(cfg: dict[str, Any], ed: Edition) -> str:
-    """Save an edition in the store; returns its date."""
+    """Save an edition in the store; returns its id."""
     open_store(root(cfg)).save_edition(ed.to_dict())
-    return ed.date
+    return ed.id
 
 
 def load_edition(cfg: dict[str, Any], date: str | None = None) -> Edition:
@@ -184,22 +189,22 @@ def render_edition(cfg: dict[str, Any], ed: Edition) -> dict[str, Path]:
     ctx = {"ed": ed, "date_long": _date_long(ed), "lang": language(cfg)}
 
     # Single-page approximation of the EPUB (same CSS) for previewing in a browser.
-    (out / "editions" / f"{ed.date}.kindle.html").write_text(env.get_template("kindle_preview.html").render(
+    (out / "editions" / f"{ed.id}.kindle.html").write_text(env.get_template("kindle_preview.html").render(
         **ctx, epub_css=Markup((TEMPLATES / "epub.css").read_text())))
 
     # The PDF first, so the web edition only links to it when it was made.
-    pdf_path = write_pdf(cfg, env, ed, ctx, out / "editions" / f"{ed.date}.pdf")
-    html_path = out / "editions" / f"{ed.date}.html"
+    pdf_path = write_pdf(cfg, env, ed, ctx, out / "editions" / f"{ed.id}.pdf")
+    html_path = out / "editions" / f"{ed.id}.html"
     html_path.write_text(env.get_template("edition.html").render(**ctx, has_pdf=bool(pdf_path)))
 
     # The cover doubles as the OPDS thumbnail, so KOReader shows it in the catalog before downloading.
     hero = ed.hero
     hero_path = out / "editions" / hero.image if hero else None
-    cover = make_cover(ed.title, ctx["date_long"], ed.headline, hero_path,
+    cover = make_cover(ed.title, _edition_label(ed), ed.headline, hero_path,
                        pages=[t for t, _ in ed.pages() if t], dek=ed.dek)
-    (out / "editions" / f"{ed.date}.cover.jpg").write_bytes(cover)
+    (out / "editions" / f"{ed.id}.cover.jpg").write_bytes(cover)
 
-    epub_path = out / "editions" / f"{ed.date}.epub"
+    epub_path = out / "editions" / f"{ed.id}.epub"
     _write_epub(env, ed, ctx, epub_path, cover, ctx["lang"])
 
     result = {"html": html_path, "epub": epub_path}
@@ -220,8 +225,8 @@ def _write_epub(env: Environment, ed: Edition, ctx: dict[str, Any], path: Path, 
     the cover, the table of contents and where reading starts."""
     book = epub.EpubBook()
     # The project was once called kindle-update; the id stays so e-readers don't see old editions as new books.
-    book.set_identifier(f"kindle-update-{ed.date}")
-    book.set_title(f"{ed.title}: {ctx['date_long']}")
+    book.set_identifier(f"kindle-update-{ed.id}")
+    book.set_title(f"{ed.title}: {_edition_label(ed)}")
     book.set_language(lang)
     book.add_author(ed.title)
     book.add_metadata("DC", "publisher", ed.title)
@@ -278,13 +283,14 @@ def render_indexes(cfg: dict[str, Any]) -> None:
             gen = datetime.fromisoformat(ed.generated_at)
         except ValueError:
             gen = datetime.strptime(ed.date, "%Y-%m-%d").astimezone()
-        epub_file = out / "editions" / f"{ed.date}.epub"
-        html_file = out / "editions" / f"{ed.date}.html"
-        pdf_file = out / "editions" / f"{ed.date}.pdf"
+        epub_file = out / "editions" / f"{ed.id}.epub"
+        html_file = out / "editions" / f"{ed.id}.html"
+        pdf_file = out / "editions" / f"{ed.id}.pdf"
         hero = ed.hero
         lead = ed.lead
         editions.append({
-            "date": ed.date, "headline": ed.headline, "dek": ed.dek, "date_long": _date_long(ed),
+            "id": ed.id, "date": ed.date, "version": ed.version, "headline": ed.headline, "dek": ed.dek,
+            "date_long": _edition_label(ed),
             "glance": lead.items if lead else [],
             "hero": hero if hero and (out / "editions" / hero.image).exists() else None,
             "pages": [t for t, _ in ed.pages() if t],
@@ -292,7 +298,7 @@ def render_indexes(cfg: dict[str, Any]) -> None:
             "iso": gen.isoformat(), "rfc822": format_datetime(gen),
             "epub_size": epub_file.stat().st_size if epub_file.exists() else 0,
             "has_pdf": pdf_file.exists(), "pdf_size": pdf_file.stat().st_size if pdf_file.exists() else 0,
-            "has_cover": (out / "editions" / f"{ed.date}.cover.jpg").exists(),
+            "has_cover": (out / "editions" / f"{ed.id}.cover.jpg").exists(),
             "html": _body_only(html_file.read_text()) if html_file.exists() else "",
         })
     title = paper.get("title", "The Daily Brief")

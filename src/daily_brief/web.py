@@ -42,6 +42,7 @@ from .designer import Designer
 from .editor import load_pages, load_sections
 from .generators import available_generators
 from .mcp_hub import MCPHub
+from .models import edition_id
 from .render import paths
 from .settings import SettingsStore
 from .store import StaleWrite
@@ -269,6 +270,30 @@ def create_app(config_path: str | Path = "config.yaml", host: str | None = None)
         committer.touch()
         return JSONResponse({"sections": store.list_sections()})
 
+    async def arrange_sections(request: Request) -> JSONResponse:
+        """Drag and drop in the folio: {"pages": {page_id: [slug, ...]}} puts those sections on that page in that
+        order (order 10, 20, 30…). Pages left out keep theirs. One change set in History."""
+        b = await body(request)
+        arrangement = b.get("pages") or {}
+        page_ids = {p["id"] for p in load_pages(db)}
+        by_slug = {s["slug"]: s for s in store.list_sections()}
+        if not isinstance(arrangement, dict) or not arrangement:
+            return JSONResponse({"error": "Send {\"pages\": {page_id: [slugs]}}."}, status_code=400)
+        for page, slugs in arrangement.items():
+            if page not in page_ids:
+                return JSONResponse({"error": f"No page '{page}'."}, status_code=400)
+            if not isinstance(slugs, list) or any(s not in by_slug for s in slugs):
+                return JSONResponse({"error": f"Unknown section in '{page}'."}, status_code=400)
+        for page, slugs in arrangement.items():
+            for i, slug in enumerate(slugs):
+                s = by_slug[slug]
+                order = 10 * (i + 1)
+                if s["meta"].get("page") != page or s["meta"].get("order") != order:
+                    store.save_section(slug, {**s["meta"], "page": page, "order": order}, s["prompt"], None, None,
+                                       s["options"])
+        committer.touch()
+        return JSONResponse({"sections": store.list_sections()})
+
     async def delete_section(request: Request) -> JSONResponse:
         store.delete_section(request.path_params["slug"])
         committer.touch()
@@ -458,7 +483,9 @@ version history.
     async def get_editions(_: Request) -> JSONResponse:
         eds = []
         for d in await asyncio.to_thread(db.list_editions):
-            eds.append({"date": d["date"], "headline": d.get("headline"), "dek": d.get("dek"),
+            v = int(d.get("version") or 1)
+            eds.append({"id": edition_id(d["date"], v), "date": d["date"], "version": v,
+                        "headline": d.get("headline"), "dek": d.get("dek"),
                         "generated_at": d.get("generated_at"), "cards": len(d.get("cards", [])),
                         "notes": d.get("notes", [])})
         return JSONResponse({"editions": eds})
@@ -563,9 +590,10 @@ version history.
         ed = await asyncio.to_thread(db.get_edition)
         edition = None
         if ed:
-            files = {ext: f"/editions/{ed['date']}.{ext}" for ext in ("html", "epub", "pdf")
-                     if (out_dir / "editions" / f"{ed['date']}.{ext}").exists()}
-            edition = {"date": ed["date"], "headline": ed.get("headline"), "files": files}
+            eid = edition_id(ed["date"], int(ed.get("version") or 1))
+            files = {ext: f"/editions/{eid}.{ext}" for ext in ("html", "epub", "pdf")
+                     if (out_dir / "editions" / f"{eid}.{ext}").exists()}
+            edition = {"date": eid, "headline": ed.get("headline"), "files": files}
         return JSONResponse({"title": (cfg().get("paper") or {}).get("title") or "The Daily Brief",
                              "access": "admin" if admin else "token", "jobs": out, "edition": edition},
                             headers={"Cache-Control": "no-store"})
@@ -781,6 +809,7 @@ version history.
         Route("/chat", post_chat, methods=["POST"]),
         Route("/designer/suggest", designer_suggest, methods=["POST"]),
         Route("/sections", get_sections, methods=["GET"]),
+        Route("/sections/arrange", arrange_sections, methods=["POST"]),
         Route("/sections/{slug}", put_section, methods=["PUT"]),
         Route("/sections/{slug}", delete_section, methods=["DELETE"]),
         Route("/editions", get_editions, methods=["GET"]),

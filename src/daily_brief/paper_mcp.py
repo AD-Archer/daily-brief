@@ -47,7 +47,7 @@ class PaperHooks:
 
 
 def _edition_markdown(ed: Edition, max_body: int = 600) -> str:
-    out = [f"# {ed.title}: {ed.date}", f"## {ed.headline}", ed.dek or ""]
+    out = [f"# {ed.title}: {ed.date}" + (f", Edition {ed.version}" if ed.version > 1 else ""), f"## {ed.headline}", ed.dek or ""]
     if ed.lead:
         out += ["", "### " + ed.lead.title] + [f"- {i}" for i in ed.lead.items]
     for page, secs in ed.pages():
@@ -85,7 +85,7 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
 
     @mcp.tool()
     def read_paper(date: str | None = None) -> str:
-        """Read an edition of the paper as Markdown (latest if no date, else YYYY-MM-DD)."""
+        """Read an edition of the paper as Markdown (latest if no date; YYYY-MM-DD is that day's latest version, YYYY-MM-DD-v2 a specific one)."""
         dates = db.edition_dates()
         if not dates:
             return "No edition has been built yet. Use run_sections()."
@@ -230,7 +230,7 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
     @mcp.tool()
     def list_recipes() -> list[dict[str, Any]]:
         """Ready-made sections that can be added in one step (trip briefing, meeting prep, week in numbers, monthly
-        money check, tonight's watch, local events, Sunday week in review, puzzle, comics): name, slug, page, whether
+        money check, tonight's watch, local events, Sunday week in review, puzzle, comics, your feeds): name, slug, page, whether
         it is a generator or an AI agent, when it runs, and whether the paper already has it."""
         from .recipes import list_recipes as _list
 
@@ -251,6 +251,85 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
         if result["added"]:
             h.on_change()
         return result
+
+    # --- the feed reader ------------------------------------------------------------------------------
+
+    def _feeds_section(create: bool) -> dict[str, Any]:
+        from . import feeds
+        from .recipes import add_recipes
+
+        s = feeds.feeds_section(db)
+        if s is None and create:
+            add_recipes(store, ["your-feeds"])
+            s = feeds.feeds_section(db)
+        if s is None:
+            raise ToolError("There's no feed reader section yet. Subscribe to a feed to add one.")
+        return section(s["slug"])
+
+    def _save_feeds(s: dict[str, Any], subs: list[dict[str, Any]]) -> None:
+        store.save_section(s["slug"], s["meta"], s["prompt"], None, None, {**s["options"], "feeds": subs})
+        h.on_change()
+
+    @mcp.tool()
+    def list_feeds() -> dict[str, Any]:
+        """The reader's RSS subscriptions (the 'Your feeds' section) and that section's slug."""
+        from . import feeds
+
+        s = feeds.feeds_section(db)
+        return {"section": s["slug"] if s else None, "feeds": feeds.subscriptions(db)}
+
+    @mcp.tool()
+    def subscribe_feed(url: str, name: str = "") -> dict[str, Any]:
+        """Subscribe to an RSS/Atom feed (adds the 'Your feeds' section on the 'Your Reading' page if missing).
+        `url` must be the feed itself, not the website; find it with fetch_page/web_search if needed."""
+        from . import feeds
+
+        if not url.startswith(("http://", "https://")):
+            raise ToolError("The feed URL must start with http:// or https://")
+        s = _feeds_section(create=True)
+        subs, added = feeds.merge_subscriptions(list(s["options"].get("feeds") or []),
+                                                [{"name": name.strip(), "url": url.strip()}])
+        if added:
+            _save_feeds(s, subs)
+        return {"added": bool(added), "section": s["slug"], "feeds": len(subs)}
+
+    @mcp.tool()
+    def unsubscribe_feed(url_or_name: str) -> dict[str, Any]:
+        """Stop following a feed, by its URL or name."""
+        s = _feeds_section(create=False)
+        key = url_or_name.strip().lower()
+        subs = list(s["options"].get("feeds") or [])
+        keep = [f for f in subs if key not in (str(f.get("url", "")).lower(), str(f.get("name", "")).lower())]
+        if len(keep) == len(subs):
+            raise ToolError(f"No subscription matches '{url_or_name}'. See list_feeds.")
+        _save_feeds(s, keep)
+        return {"removed": len(subs) - len(keep), "feeds": len(keep)}
+
+    @mcp.tool()
+    async def import_opml(opml: str) -> dict[str, Any]:
+        """Subscribe to every feed in an OPML export from any RSS reader. `opml` is the file's text or a URL to it.
+        Feeds already followed are skipped."""
+        from . import feeds
+
+        text = opml.strip()
+        if text.startswith(("http://", "https://")):
+            import httpx
+
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as http:
+                r = await http.get(text)
+                r.raise_for_status()
+                text = r.text
+        try:
+            new = feeds.parse_opml(text)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        if not new:
+            raise ToolError("No feeds found in that OPML.")
+        s = _feeds_section(create=True)
+        subs, added = feeds.merge_subscriptions(list(s["options"].get("feeds") or []), new)
+        if added:
+            _save_feeds(s, subs)
+        return {"added": added, "already_followed": len(new) - added, "feeds": len(subs), "section": s["slug"]}
 
     @mcp.tool()
     def delete_section(slug: str) -> str:

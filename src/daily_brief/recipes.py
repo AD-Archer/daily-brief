@@ -17,6 +17,7 @@ PAGES: dict[str, dict[str, Any]] = {
     "work": {"id": "work", "title": "Work"},
     "life": {"id": "life", "title": "Life"},
     "review": {"id": "review", "title": "The Week in Review", "lead_on": ["sun"]},
+    "reading": {"id": "reading", "title": "Your Reading"},
     "back": {"id": "back", "title": "Back Page"},
 }
 
@@ -177,6 +178,16 @@ RECIPES: list[dict[str, Any]] = [
                        "Generator, no AI.",
         "page": "back",
         "meta": {"title": "Comics", "order": 92, "generator": "comics", "options": {"max_comics": 2}},
+        "prompt": "",
+    },
+    {
+        "name": "your-feeds",
+        "slug": "80-your-feeds",
+        "description": "Your own RSS reader: the AI picks whole articles and summaries from your subscriptions by "
+                       "your interests, and nothing prints twice. Subscribe in the Sections tab or the Ask chat.",
+        "page": "reading",
+        "meta": {"title": "Your feeds", "order": 80, "generator": "feeds",
+                 "options": {"feeds": [], "interests": "", "full_articles": 2, "summaries": 4, "headlines": 8}},
         "prompt": "",
     },
 ]

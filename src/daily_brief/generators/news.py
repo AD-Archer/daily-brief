@@ -7,6 +7,7 @@ desk include the article itself (extracted with trafilatura), so you can actuall
 from __future__ import annotations
 
 import asyncio
+import calendar
 import html
 import re
 import time
@@ -106,7 +107,7 @@ async def _desk(ctx: GeneratorContext, feed: dict[str, Any], seen: set[str]) -> 
         ts = e.get("published_parsed") or e.get("updated_parsed")
         title = _clean(e.get("title", ""))
         key = title.lower()[:60]
-        if (ts and time.mktime(ts) < cutoff) or not title or key in seen:
+        if (ts and calendar.timegm(ts) < cutoff) or not title or key in seen:
             continue
         seen.add(key)
         entries.append(e)

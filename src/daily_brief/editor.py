@@ -37,7 +37,7 @@ from .health import SLOW_SECONDS
 from .images import ImageStore, new_http
 from .markers import mark_changes
 from .mcp_hub import MCPHub
-from .models import Card, Edition
+from .models import Card, Edition, edition_id
 from .reuse import config_hash, dated_args, record, replay
 from .store import Store, open_store
 
@@ -242,7 +242,11 @@ class Newsroom:
                     sections.append(s)
         notes: list[str] = []
         cards: list[Card] = []
-        if only and previous and previous.date == self.today:
+        # A full build is a new version of today's paper; re-running sections updates the one already saved.
+        merging = bool(only and previous and previous.date == self.today)
+        self.version = previous.version if merging and previous else self.store.next_edition_version(self.today)
+        self.edition_id = edition_id(self.today, self.version)
+        if merging and previous:
             rerun = {s.slug for s in sections}
             titles = {s.title for s in sections}
             cards = [c for c in previous.cards if c.kind != "lead" and c.origin not in rerun
@@ -306,7 +310,7 @@ class Newsroom:
         return Edition(
             date=self.today, title=self.title, headline=headline, dek=dek,
             cards=cards, notes=list(dict.fromkeys(notes)), generated_at=self.now.isoformat(timespec="minutes"),
-            layout=layout,
+            layout=layout, version=self.version,
         )
 
     @staticmethod
@@ -409,6 +413,7 @@ class Newsroom:
             hub=self.hub, http=self.http, images=self.images,
             state=GeneratorState(self.store, f"section.{s.slug}"),
             cache_dir=self.root / "data" / "cache", project_root=self.root, log=self.log,
+            edition=getattr(self, "edition_id", self.today), cfg=self.cfg,
         )
         try:
             cards = await mod.build(ctx)

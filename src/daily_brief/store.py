@@ -3,7 +3,9 @@
 What lives here:
   documents   config (YAML text, comments kept), pages and itinerary (JSON)
   sections    one row per section: front matter (JSON) + the brief
-  editions    every built edition (Edition.to_dict() JSON)
+  editions    every built edition (Edition.to_dict() JSON), keyed by id: the date, or "<date>-v<n>" for a later
+              build the same day
+  feeds / feed_items  the built-in feed reader: subscriptions and every item seen, with the edition that printed it
   state       small JSON blobs: generator day-over-day state, scheduler bookkeeping
   changesets  version history: batches of changes, each with per-path before/after snapshots
   section_runs  one row per section per build: status, timing, model, tool errors, tokens, and for agent
@@ -159,6 +161,42 @@ MIGRATIONS: list[str] = [
         last_used_at TEXT,
         revoked_at TEXT
     );
+    """,
+    # Edition versions: several builds a day. The key becomes the edition id (the date for version 1, so every
+    # existing row and output file keeps its name).
+    """
+    CREATE TABLE IF NOT EXISTS editions_versioned (
+        id TEXT PRIMARY KEY,
+        date TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        data TEXT NOT NULL,
+        generated_at TEXT,
+        updated_at TEXT NOT NULL
+    );
+    INSERT OR IGNORE INTO editions_versioned (id, date, version, data, generated_at, updated_at)
+        SELECT date, date, 1, data, generated_at, updated_at FROM editions;
+    DROP TABLE editions;
+    ALTER TABLE editions_versioned RENAME TO editions;
+    CREATE INDEX IF NOT EXISTS editions_by_date ON editions(date, version);
+    """,
+    # The built-in feed reader (feeds.py).
+    """
+    CREATE TABLE IF NOT EXISTS feed_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        feed_url TEXT NOT NULL,
+        feed_title TEXT NOT NULL DEFAULT '',
+        guid TEXT NOT NULL,
+        url TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        image TEXT NOT NULL DEFAULT '',
+        published TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL,
+        printed_in TEXT,
+        printed_at TEXT,
+        UNIQUE (feed_url, guid)
+    );
+    CREATE INDEX IF NOT EXISTS feed_items_unread ON feed_items(printed_in, published);
     """,
 ]
 
@@ -336,29 +374,44 @@ class Store:
     # --- editions ------------------------------------------------------------------------------------------
 
     def save_edition(self, data: dict[str, Any]) -> None:
+        version = int(data.get("version") or 1)
+        eid = data["date"] if version <= 1 else f"{data['date']}-v{version}"
         with self._tx(write=True) as db:
-            db.execute("INSERT OR REPLACE INTO editions VALUES (?, ?, ?, ?)",
-                       (data["date"], _json(data), data.get("generated_at"), now_iso()))
+            db.execute("INSERT OR REPLACE INTO editions (id, date, version, data, generated_at, updated_at) "
+                       "VALUES (?, ?, ?, ?, ?, ?)",
+                       (eid, data["date"], version, _json(data), data.get("generated_at"), now_iso()))
 
-    def get_edition(self, date: str | None = None) -> dict[str, Any] | None:
-        """One edition's data (the latest if no date), or None."""
+    def get_edition(self, key: str | None = None) -> dict[str, Any] | None:
+        """One edition's data, or None. `key` is a date (its latest version), an id with a version
+        ("2026-12-02-v2", "-v1" for the first build), or nothing for the newest edition."""
         with self._tx() as db:
-            if date:
-                r = db.execute("SELECT data FROM editions WHERE date = ?", (date,)).fetchone()
+            if not key:
+                r = db.execute("SELECT data FROM editions ORDER BY date DESC, version DESC LIMIT 1").fetchone()
+            elif m := re.fullmatch(r"(.+)-v(\d+)", key):
+                r = db.execute("SELECT data FROM editions WHERE date = ? AND version = ?",
+                               (m[1], int(m[2]))).fetchone()
             else:
-                r = db.execute("SELECT data FROM editions ORDER BY date DESC LIMIT 1").fetchone()
+                r = db.execute("SELECT data FROM editions WHERE date = ? OR id = ? ORDER BY version DESC LIMIT 1",
+                               (key, key)).fetchone()
         return json.loads(r[0]) if r else None
 
     def list_editions(self, limit: int | None = None) -> list[dict[str, Any]]:
         """Edition data, newest first."""
         with self._tx() as db:
-            rows = db.execute("SELECT data FROM editions ORDER BY date DESC LIMIT ?", (limit or -1,)).fetchall()
+            rows = db.execute("SELECT data FROM editions ORDER BY date DESC, version DESC LIMIT ?",
+                              (limit or -1,)).fetchall()
         return [json.loads(r[0]) for r in rows]
 
     def edition_dates(self) -> list[str]:
-        """Dates with an edition, oldest first."""
+        """Edition ids, oldest first ("2026-12-01", "2026-12-02", "2026-12-02-v2")."""
         with self._tx() as db:
-            return [r[0] for r in db.execute("SELECT date FROM editions ORDER BY date")]
+            return [r[0] for r in db.execute("SELECT id FROM editions ORDER BY date, version")]
+
+    def next_edition_version(self, date: str) -> int:
+        """The version number a new full build on `date` gets."""
+        with self._tx() as db:
+            r = db.execute("SELECT MAX(version) FROM editions WHERE date = ?", (date,)).fetchone()
+        return int(r[0] or 0) + 1
 
     # --- small state blobs ---------------------------------------------------------------------------------
 
@@ -473,6 +526,54 @@ class Store:
         with self._tx(write=True) as db:
             db.executemany("UPDATE clippings SET status = 'delivered', delivered_on = ? WHERE id = ?",
                            [(date, i) for i in ids])
+
+    # --- feed reader (feeds.py) ------------------------------------------------------------------------------
+
+    def add_feed_items(self, items: list[dict[str, Any]]) -> int:
+        """Remember feed items; ones already stored (same feed + guid) are left alone. Returns how many are new."""
+        cols = ("feed_url", "feed_title", "guid", "url", "title", "summary", "image", "published")
+        now = now_iso()
+        with self._tx(write=True) as db:
+            before = db.total_changes
+            db.executemany(f"INSERT OR IGNORE INTO feed_items ({', '.join(cols)}, fetched_at) "
+                           f"VALUES ({', '.join('?' * len(cols))}, ?)",
+                           [(*(str(i.get(c) or "") for c in cols), now) for i in items])
+            return db.total_changes - before
+
+    def unread_feed_items(self, feeds: list[str] | None = None, since: str = "", limit: int = 200,
+                          edition: str = "") -> list[dict[str, Any]]:
+        """Items no edition has printed yet (plus those `edition` printed, so rebuilding it can pick them again),
+        newest first. `feeds` limits to those feed URLs, `since` to items published at or after that ISO time."""
+        q = "SELECT * FROM feed_items WHERE (printed_in IS NULL OR printed_in = ?) AND published >= ?"
+        args: list[Any] = [edition, since]
+        if feeds is not None:
+            q += f" AND feed_url IN ({', '.join('?' * len(feeds))})"
+            args += feeds
+        with self._tx() as db:
+            return [dict(r) for r in db.execute(q + " ORDER BY published DESC, id DESC LIMIT ?", (*args, limit))]
+
+    def get_feed_item(self, item_id: int) -> dict[str, Any] | None:
+        with self._tx() as db:
+            r = db.execute("SELECT * FROM feed_items WHERE id = ?", (item_id,)).fetchone()
+        return dict(r) if r else None
+
+    def mark_feed_items_printed(self, ids: list[int], edition: str) -> None:
+        """Record that `edition` printed these items. Items it printed before and doesn't now go back to unread."""
+        with self._tx(write=True) as db:
+            db.execute("UPDATE feed_items SET printed_in = NULL, printed_at = NULL WHERE printed_in = ?", (edition,))
+            db.executemany("UPDATE feed_items SET printed_in = ?, printed_at = ? WHERE id = ?",
+                           [(edition, now_iso(), i) for i in ids])
+
+    def mark_feed_items_read(self, ids: list[int]) -> None:
+        """Mark items as seen without printing them (from the Ask chat or MCP)."""
+        with self._tx(write=True) as db:
+            db.executemany("UPDATE feed_items SET printed_in = 'read', printed_at = ? WHERE id = ? "
+                           "AND printed_in IS NULL", [(now_iso(), i) for i in ids])
+
+    def prune_feed_items(self, days: int = 90) -> None:
+        cutoff = (datetime.now().astimezone() - timedelta(days=days)).isoformat(timespec="seconds")
+        with self._tx(write=True) as db:
+            db.execute("DELETE FROM feed_items WHERE fetched_at < ?", (cutoff,))
 
     # --- e-reader highlights ---------------------------------------------------------------------------------
 

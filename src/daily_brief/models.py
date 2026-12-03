@@ -59,13 +59,20 @@ class Edition:
     generated_at: str = ""
     # Newspaper pages, in order: [{"id": "news", "title": "The News", "sections": ["World", "Tech"]}]
     layout: list[dict[str, Any]] = field(default_factory=list)
+    # A second full build on the same day is version 2, and so on. Version 1 keeps the plain date as its id.
+    version: int = 1
+
+    @property
+    def id(self) -> str:
+        """The edition's key and file stem: "2026-12-02" for the first build of a day, "2026-12-02-v2" after."""
+        return edition_id(self.date, self.version)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Edition":
-        d = dict(d)
+        d = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
         fields = Card.__dataclass_fields__
         d["cards"] = [Card(**{k: v for k, v in c.items() if k in fields}) for c in d.get("cards", [])]
         return cls(**d)
@@ -107,3 +114,7 @@ class Edition:
         if rest:
             out.append(("More", rest))
         return out
+
+
+def edition_id(date: str, version: int = 1) -> str:
+    return date if int(version or 1) <= 1 else f"{date}-v{int(version)}"
