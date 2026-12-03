@@ -321,6 +321,12 @@ def _validate(name: str, params: dict[str, Any], store: Store) -> None:
     for k in ("send", "fresh"):
         if k in params:
             params[k] = _truthy(params[k])
+    if name == "research" and params.get("task") not in (None, ""):
+        ids = [int(x) for x in str(params["task"]).replace(" ", "").split(",") if x.isdigit()]
+        known = {t["id"] for t in store.list_research_tasks()}
+        if not ids or any(i not in known for i in ids):
+            raise ValueError(f"No research task {params['task']}. Tasks: {', '.join(map(str, sorted(known))) or 'none'}")
+        params["task"] = ids
 
 
 # --- the jobs ----------------------------------------------------------------------------------------------
@@ -371,6 +377,18 @@ def default_jobs(m: JobManager) -> list[JobSpec]:
         run.log(f"Wrote {path.name}")
         return {"file": f"exports/{path.name}", "size": path.stat().st_size}
 
+    async def research(run: LiveRun) -> dict[str, Any]:
+        from .research import run_research
+
+        results = await run_research(run.cfg, m.store, log=run.log, task_ids=run.params.get("task") or None)
+        saved = sum(r.get("saved", 0) for r in results)
+        failed = [r["title"] for r in results if r.get("error")]
+        if failed and len(failed) == len(results):
+            raise RuntimeError("Every research task failed: " + "; ".join(r["error"] for r in results))
+        return {"tasks": len(results), "saved": saved, "failed": failed,
+                "headline": f"{saved} new lead{'s' if saved != 1 else ''} from {len(results)} task"
+                            f"{'s' if len(results) != 1 else ''}"}
+
     async def restore(run: LiveRun) -> dict[str, Any]:
         folder = db_backups.backup_dir(m.root)
         path = db_backups.resolve(folder, str(run.params.get("name", "")))
@@ -392,6 +410,9 @@ def default_jobs(m: JobManager) -> list[JobSpec]:
                 lane="send", params={"date": "YYYY-MM-DD (default: latest)"}),
         JobSpec("travel_scan", "Scan travel", "Read the calendar for trips and update the itinerary for review.",
                 travel_scan, lane="travel"),
+        JobSpec("research", "Research", "The research bot: work on every enabled research task and save new leads "
+                "(sponsors, venues, catering, donors).", research, lane="research",
+                default_schedule="every day at 1:00", params={"task": "task ids, comma-separated (default: all enabled)"}),
         JobSpec("backup", "Back up now", "Snapshot the database to data/backups (keeps 14 daily + 8 weekly).",
                 backup, lane="backup", default_schedule="every day at 3:00"),
         JobSpec("export", "Export", "Write everything as plain files in a zip under data/backups/exports.", export,

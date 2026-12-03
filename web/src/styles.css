@@ -218,6 +218,11 @@ html:root[data-mantine-color-scheme] {
 }
 .row + .row { border-top: 1px solid var(--rule); }
 .row-meta { color: var(--pencil); font-size: 0.82rem; }
+.research-task[data-off] > div:first-child { opacity: 0.55; }
+/* A lead: what it is and why on the left, your status and notes on the right; stacks on a phone. */
+.lead { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px 20px; padding: 12px 14px; }
+.lead + .lead { border-top: 1px solid var(--rule); }
+@media (max-width: 48em) { .lead { grid-template-columns: minmax(0, 1fr); } }
 .mono-wrap { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8rem; overflow-wrap: anywhere; }
 .list-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 14px;

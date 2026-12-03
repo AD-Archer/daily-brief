@@ -111,6 +111,15 @@ def create_app(config_path: str | Path = "config.yaml", host: str | None = None)
         return travel_mod.load_itinerary(cfg()) | {"events": run.result.get("events"),
                                                    "detected": run.result.get("detected")}
 
+    async def hook_job(name: str, params: dict[str, Any]) -> str:
+        try:
+            run = jobs.start(name, "mcp", params)
+        except JobBusy as e:
+            return f"{name} is already running (run {e.run.id})."
+        except ValueError as e:
+            return str(e)
+        return f"Started {name} (run {run.id}). It runs in the background; check back in a few minutes."
+
     main_loop: dict[str, asyncio.AbstractEventLoop] = {}
 
     def on_change() -> None:
@@ -125,6 +134,7 @@ def create_app(config_path: str | Path = "config.yaml", host: str | None = None)
     paper = build_paper_mcp(PaperHooks(
         config_path=config_path, on_change=on_change, start_build=hook_build,
         build_status=lambda: jobs.build_state(), tool_catalog=lambda: load_catalog(), scan_travel=hook_scan,
+        start_job=hook_job,
     ))
     paper_http = paper.streamable_http_app(streamable_http_path="/", transport_security=http_security())
 
@@ -365,6 +375,68 @@ def create_app(config_path: str | Path = "config.yaml", host: str | None = None)
 
     # --- travel -----------------------------------------------------------------------------------
 
+    # --- research bot --------------------------------------------------------------------------
+
+    def _task_fields(b: dict[str, Any]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for k in ("title", "program", "goal", "location"):
+            if k in b:
+                out[k] = str(b[k] or "").strip()
+        for k, lo, hi in (("leads_per_run", 1, 25), ("max_steps", 5, 120)):
+            if b.get(k) not in (None, ""):
+                out[k] = max(lo, min(hi, int(b[k])))
+        if "servers" in b:
+            out["servers"] = [str(s) for s in b["servers"] or []]
+        if "enabled" in b:
+            out["enabled"] = bool(b["enabled"])
+        return out
+
+    async def research_state(_: Request | None = None) -> JSONResponse:
+        from .research import STATUSES
+
+        sched = (cfg().get("schedule") or {}).get("research")
+        return JSONResponse({"tasks": db.list_research_tasks(), "leads": db.list_research_leads(limit=1000),
+                             "statuses": STATUSES, "schedule": sched if sched is not None else "every day at 1:00"})
+
+    async def post_research_task(request: Request) -> JSONResponse:
+        b = await body(request)
+        fields = _task_fields(b)
+        if not fields.get("title"):
+            return JSONResponse({"error": "Give the task a title."}, status_code=400)
+        db.save_research_task(fields)
+        return await research_state()
+
+    async def put_research_task(request: Request) -> JSONResponse:
+        tid = int(request.path_params["task_id"])
+        if not db.get_research_task(tid):
+            return JSONResponse({"error": "No such task."}, status_code=404)
+        db.save_research_task(_task_fields(await body(request)), tid)
+        return await research_state()
+
+    async def delete_research_task(request: Request) -> JSONResponse:
+        db.delete_research_task(int(request.path_params["task_id"]))
+        return await research_state()
+
+    async def put_research_lead(request: Request) -> JSONResponse:
+        from .research import STATUSES
+
+        b = await body(request)
+        if "status" in b and b["status"] not in STATUSES:
+            return JSONResponse({"error": f"Status must be one of {', '.join(STATUSES)}."}, status_code=400)
+        fields = {k: str(b[k]) for k in ("status", "notes", "next_step", "contact_name", "email", "phone") if k in b}
+        if not db.update_research_lead(int(request.path_params["lead_id"]), **fields):
+            return JSONResponse({"error": "No such lead."}, status_code=404)
+        return JSONResponse({"lead": db.get_research_lead(int(request.path_params["lead_id"]))})
+
+    async def get_research_csv(request: Request) -> Response:
+        from .research import leads_csv
+
+        task = request.query_params.get("task")
+        tasks = {t["id"]: t["title"] for t in db.list_research_tasks()}
+        leads = db.list_research_leads(int(task) if task and task.isdigit() else None, limit=10000)
+        return Response(leads_csv(leads, tasks), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="leads-{datetime.now():%Y-%m-%d}.csv"'})
+
     async def get_travel(_: Request) -> JSONResponse:
         data = travel_mod.load_itinerary(cfg())
         sch = (cfg().get("schedule") or {}).get("travel_scan", "")
@@ -604,7 +676,7 @@ version history.
         return JSONResponse(r) if r else JSONResponse({"error": "no such run"}, status_code=404)
 
     def _run_params(source: dict[str, Any]) -> dict[str, Any]:
-        params = {k: source[k] for k in ("only", "send", "fresh", "date", "name") if source.get(k) not in (None, "")}
+        params = {k: source[k] for k in ("only", "send", "fresh", "date", "name", "task") if source.get(k) not in (None, "")}
         return params
 
     async def _trigger(name: str, trigger: str, params: dict[str, Any], wait: float) -> tuple[dict[str, Any], int]:
@@ -803,6 +875,12 @@ version history.
         Route("/history/{commit}", get_history_diff, methods=["GET"]),
         Route("/sports/leagues", get_sports_leagues, methods=["GET"]),
         Route("/sports/teams", get_sports_teams, methods=["GET"]),
+        Route("/research", research_state, methods=["GET"]),
+        Route("/research/tasks", post_research_task, methods=["POST"]),
+        Route("/research/tasks/{task_id:int}", put_research_task, methods=["PUT"]),
+        Route("/research/tasks/{task_id:int}", delete_research_task, methods=["DELETE"]),
+        Route("/research/leads/{lead_id:int}", put_research_lead, methods=["PUT"]),
+        Route("/research/leads.csv", get_research_csv, methods=["GET"]),
         Route("/travel", get_travel, methods=["GET"]),
         Route("/travel/scan", post_travel_scan, methods=["POST"]),
         Route("/travel/stay", put_travel_stay, methods=["PUT"]),

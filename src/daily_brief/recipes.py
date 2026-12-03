@@ -181,6 +181,15 @@ RECIPES: list[dict[str, Any]] = [
         "prompt": "",
     },
     {
+        "name": "research-leads",
+        "slug": "33-research-leads",
+        "description": "What the research bot found overnight (sponsors, venues, catering, donors), one card per lead "
+                       "with contacts and a next step. Set up tasks in the Research view. Generator, no AI.",
+        "page": "work",
+        "meta": {"title": "Leads", "order": 33, "generator": "research", "options": {"max_leads": 8}},
+        "prompt": "",
+    },
+    {
         "name": "your-feeds",
         "slug": "80-your-feeds",
         "description": "Your own RSS reader: the AI picks whole articles and summaries from your subscriptions by "

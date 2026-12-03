@@ -60,7 +60,8 @@ ROLES = {
     "reporter": "Writes AI sections (unless a page or section picks its own)",
     "editor": "Writes the front page: headline and 'Today at a glance'",
     "designer": "The section designer (Design / Edit with AI)",
-    "utility": "Small jobs: history commit messages",
+    "utility": "Small jobs: history commit messages, feed picks and summaries, the travel scan",
+    "researcher": "The research bot: overnight tasks that find leads (sponsors, venues, catering, donors)",
 }
 
 

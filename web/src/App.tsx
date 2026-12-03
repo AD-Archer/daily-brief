@@ -26,12 +26,14 @@ import AlertsView from "./views/AlertsView";
 import RemoteView from "./views/RemoteView";
 import InboxView from "./views/InboxView";
 import ControlView from "./views/ControlView";
+import ResearchView from "./views/ResearchView";
 
 const VIEWS = [
   { id: "paper", label: "Paper" },
   { id: "preview", label: "Preview" },
   { id: "ask", label: "Ask" },
   { id: "inbox", label: "Inbox" },
+  { id: "research", label: "Research" },
   { id: "travel", label: "Travel" },
   { id: "sources", label: "Sources" },
   { id: "models", label: "Models" },
@@ -404,6 +406,7 @@ export default function App() {
               {view === "preview" && <PreviewView editions={editions} build={build} previewKey={previewKey} />}
               {view === "ask" && <AskView shared={shared} onChanged={() => (data.bumpSections(), load())} build={build} />}
               {view === "travel" && <TravelView />}
+              {view === "research" && <ResearchView />}
               {view === "sources" && <SourcesView s={settingsApi} shared={shared} />}
               {view === "models" && <ModelsView s={settingsApi} shared={shared} roles={settings.roles ?? {}} />}
               {view === "history" && <HistoryView path={arg} onClearPath={() => go("history")} onRestored={() => (load(), data.bumpSections())} />}

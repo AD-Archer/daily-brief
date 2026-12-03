@@ -44,6 +44,8 @@ class PaperHooks:
     build_status: Callable[[], dict[str, Any]]
     tool_catalog: Callable[[], Awaitable[dict[str, Any]]]
     scan_travel: Callable[[], Awaitable[dict[str, Any]]]
+    # Start a job in the host's job system (recorded, one at a time per lane); None runs it inline (stdio).
+    start_job: Callable[[str, dict[str, Any]], Awaitable[str]] | None = None
 
 
 def _edition_markdown(ed: Edition, max_body: int = 600) -> str:
@@ -330,6 +332,80 @@ def build_paper_mcp(h: PaperHooks) -> MCPServer:
         if added:
             _save_feeds(s, subs)
         return {"added": added, "already_followed": len(new) - added, "feeds": len(subs), "section": s["slug"]}
+
+    # --- the research bot -----------------------------------------------------------------------------
+
+    @mcp.tool()
+    def list_research_tasks() -> list[dict[str, Any]]:
+        """The research bot's standing tasks: id, title, program, goal, location, leads per run, enabled, how many
+        leads each has found (and how many are still new), and its last run."""
+        return db.list_research_tasks()
+
+    @mcp.tool()
+    def create_research_task(title: str, goal: str, program: str = "", location: str = "", leads_per_run: int = 5,
+                             servers: list[str] | None = None) -> dict[str, Any]:
+        """Give the research bot a standing task it works on every night, e.g. title "Cheap catering for Phantom",
+        goal "Caterers or restaurants in Burlington VT that donate or discount food for a 40-person teen hackathon",
+        program "Phantom", location "Burlington, Vermont". `servers`: extra MCP servers it may use (web search and
+        page reading are always on)."""
+        if not title.strip() or not goal.strip():
+            raise ToolError("A research task needs a title and a goal.")
+        tid = db.save_research_task({"title": title.strip(), "goal": goal.strip(), "program": program.strip(),
+                                     "location": location.strip(), "leads_per_run": max(1, min(25, leads_per_run)),
+                                     "servers": servers or []})
+        return db.get_research_task(tid) or {}
+
+    @mcp.tool()
+    def update_research_task(task_id: int, title: str | None = None, goal: str | None = None,
+                             program: str | None = None, location: str | None = None,
+                             leads_per_run: int | None = None, enabled: bool | None = None) -> dict[str, Any]:
+        """Change a research task; only the arguments you pass change. enabled=false pauses it."""
+        if not db.get_research_task(task_id):
+            raise ToolError(f"No research task {task_id}. See list_research_tasks.")
+        fields = {k: v for k, v in {"title": title, "goal": goal, "program": program, "location": location,
+                                    "leads_per_run": leads_per_run, "enabled": enabled}.items() if v is not None}
+        db.save_research_task(fields, task_id)
+        return db.get_research_task(task_id) or {}
+
+    @mcp.tool()
+    async def run_research(task_ids: list[int] | None = None) -> str:
+        """Start the research bot now on these task ids (or every enabled task). It runs in the background and
+        takes a few minutes per task; check list_leads afterwards."""
+        params = {"task": ",".join(map(str, task_ids))} if task_ids else {}
+        if h.start_job:
+            return await h.start_job("research", params)
+        from .config import load_config
+        from .research import run_research as run
+
+        results = await run(load_config(str(h.config_path)), db, log=lambda _m: None, task_ids=task_ids or None)
+        return "; ".join(f"{r['title']}: " + (r.get("error") or f"{r['saved']} new leads") for r in results) \
+            or "No research tasks to run."
+
+    @mcp.tool()
+    def delete_research_task(task_id: int) -> str:
+        """Delete a research task and its leads."""
+        if not db.delete_research_task(task_id):
+            raise ToolError(f"No research task {task_id}.")
+        return f"Deleted research task {task_id}."
+
+    @mcp.tool()
+    def list_leads(task_id: int | None = None, status: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        """Leads the research bot found, newest first, optionally for one task and/or one status (new, saved,
+        contacted, replied, won, declined, dismissed)."""
+        return db.list_research_leads(task_id, status or None, max(1, min(limit, 500)))
+
+    @mcp.tool()
+    def update_lead(lead_id: int, status: str | None = None, notes: str | None = None) -> dict[str, Any]:
+        """Track a lead: status new | saved (worth a try) | contacted | replied | won | declined | dismissed, and
+        notes (e.g. what they said)."""
+        from .research import STATUSES
+
+        if status and status not in STATUSES:
+            raise ToolError(f"Status must be one of {', '.join(STATUSES)}.")
+        fields = {k: v for k, v in {"status": status, "notes": notes}.items() if v is not None}
+        if not fields or not db.update_research_lead(lead_id, **fields):
+            raise ToolError(f"No lead {lead_id}, or nothing to change.")
+        return db.get_research_lead(lead_id) or {}
 
     @mcp.tool()
     def delete_section(slug: str) -> str:
