@@ -9,21 +9,21 @@
   <link rel="start" href="{{ base }}/opds.xml" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
   {% for e in editions %}
   <entry>
-    <title>{{ title }}, {{ e.date }}</title>
-    <id>urn:kindle-update:{{ e.date }}</id>
+    <title>{{ title }}, {{ e.date }}{% if e.version > 1 %} (Edition {{ e.version }}){% endif %}</title>
+    <id>urn:kindle-update:{{ e.id }}</id>
     <updated>{{ e.iso }}</updated>
     <author><name>{{ title }}</name></author>
     <dc:language>en</dc:language>
     <summary>{{ e.headline }}{% if e.dek %}. {{ e.dek }}{% endif %}</summary>
-    <link rel="http://opds-spec.org/acquisition" href="{{ base }}/editions/{{ e.date }}.epub" type="application/epub+zip"/>
+    <link rel="http://opds-spec.org/acquisition" href="{{ base }}/editions/{{ e.id }}.epub" type="application/epub+zip"/>
     {%- if e.has_pdf %}
-    <link rel="http://opds-spec.org/acquisition" href="{{ base }}/editions/{{ e.date }}.pdf" type="application/pdf"/>
+    <link rel="http://opds-spec.org/acquisition" href="{{ base }}/editions/{{ e.id }}.pdf" type="application/pdf"/>
     {%- endif %}
     {%- if e.has_cover %}
-    <link rel="http://opds-spec.org/image" href="{{ base }}/editions/{{ e.date }}.cover.jpg" type="image/jpeg"/>
-    <link rel="http://opds-spec.org/image/thumbnail" href="{{ base }}/editions/{{ e.date }}.cover.jpg" type="image/jpeg"/>
+    <link rel="http://opds-spec.org/image" href="{{ base }}/editions/{{ e.id }}.cover.jpg" type="image/jpeg"/>
+    <link rel="http://opds-spec.org/image/thumbnail" href="{{ base }}/editions/{{ e.id }}.cover.jpg" type="image/jpeg"/>
     {%- endif %}
-    <link rel="alternate" href="{{ base }}/editions/{{ e.date }}.html" type="text/html"/>
+    <link rel="alternate" href="{{ base }}/editions/{{ e.id }}.html" type="text/html"/>
   </entry>
   {% endfor %}
 </feed>

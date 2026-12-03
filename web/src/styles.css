@@ -247,14 +247,29 @@ html:root[data-mantine-color-scheme] {
 .folio-kind { font-size: 0.75rem; color: var(--pencil); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .folio-item[data-active] .folio-kind { color: var(--slate-ink); }
 .folio-menu {
-  position: absolute; right: 8px; top: 50%; transform: translateY(-50%); opacity: 0;
+  /* Centred with top/bottom + auto margins, not a transform: Mantine's press effect sets its own transform, which
+     made the button jump half its height on mousedown so the click landed on the row instead. z-index keeps it
+     above the NavLink's right section (the kind label). */
+  position: absolute; right: 8px; top: 0; bottom: 0; margin: auto 0; opacity: 0; z-index: 2;
   transition: opacity 120ms var(--ease);
 }
-.folio-head .folio-menu { top: calc(50% + 3px); }
+.folio-head .folio-menu { top: 6px; }
 .folio-row:hover .folio-menu, .folio-row:focus-within .folio-menu, .folio-menu[data-expanded],
 .folio-head:hover .folio-menu, .folio-head:focus-within .folio-menu { opacity: 1; }
 .folio-row:hover .folio-kind, .folio-row:focus-within .folio-kind, .folio-head:hover .folio-count,
 .folio-head:focus-within .folio-count, .folio-row:has(.folio-menu[data-expanded]) .folio-kind { visibility: hidden; }
+/* Drag to reorder: a slate rule shows where the section will land. */
+.folio-row[draggable="true"] { cursor: grab; }
+.folio-row[data-dragging] { opacity: 0.45; }
+.folio-row[data-drop="before"]::before, .folio-row[data-drop="after"]::after {
+  content: ""; position: absolute; left: 12px; right: 12px; height: 2px; background: var(--slate); z-index: 3;
+  pointer-events: none;
+}
+.folio-row[data-drop="before"]::before { top: -1px; }
+.folio-row[data-drop="after"]::after { bottom: -1px; }
+/* Dropping below the last section of a page (or on an empty page). */
+.folio-drop-end { height: 8px; margin: 0 12px; }
+.folio-group[data-drop="end"] .folio-drop-end { border-top: 2px solid var(--slate); }
 @media (hover: none) {
   .folio-menu { opacity: 1; }
   .folio-kind, .folio-count { display: none; }

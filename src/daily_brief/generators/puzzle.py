@@ -167,20 +167,33 @@ def puzzle_card(section: str, d: date, kind: str) -> Card:
     if kind == "ladder":
         p = ladder(d)
         n = len(p["path"]) - 1
-        rungs = [p["start"].upper()] + ["_ " * len(p["start"])] * (n - 1) + [p["end"].upper()]
-        return Card(section=section, priority=3, title=f"Word ladder: {p['start'].upper()} to {p['end'].upper()}",
+        # Escaped: a line of bare "_ _ _ _" is a Markdown horizontal rule, not blanks to fill in.
+        rungs = [p["start"].upper()] + [r"\_ " * len(p["start"])] * (n - 1) + [p["end"].upper()]
+        return Card(section=section, kind="puzzle", priority=3, title=f"Word ladder: {p['start'].upper()} to {p['end'].upper()}",
                     body=(f"Change one letter at a time to turn **{p['start'].upper()}** into **{p['end'].upper()}** "
                           f"in {n} steps. Every rung must be an ordinary English word."),
                     items=[r.strip() for r in rungs])
     if kind == "anagrams":
         ps = anagrams(d)
-        return Card(section=section, priority=3, title="Anagrams: unscramble five words",
+        return Card(section=section, kind="puzzle", priority=3, title="Anagrams: unscramble five words",
                     body="Each line is one everyday word with its letters shuffled.",
                     items=[f"{p['scrambled'].upper()} ({len(p['word'])} letters)" for p in ps])
     p = cryptogram(d)
-    return Card(section=section, priority=3, title="Cryptogram",
-                body=(f"Each letter stands for another. A quotation by {p['author']}. Hint: {p['hint']}.\n\n"
-                      f"**{p['cipher']}**"))
+    # The puzzle itself goes in `items`: printed as a centred block (kind "puzzle"), one line of the cipher each.
+    return Card(section=section, kind="puzzle", priority=3, title="Cryptogram",
+                body=f"Each letter stands for another. A quotation by {p['author']}. Hint: {p['hint']}.",
+                items=[f"**{line}**" for line in _cipher_lines(p["cipher"])])
+
+
+def _cipher_lines(cipher: str, width: int = 22) -> list[str]:
+    """The cipher broken into short lines at word boundaries, so it centres well on a narrow screen."""
+    lines: list[str] = []
+    for word in cipher.split():
+        if lines and len(lines[-1]) + 1 + len(word) <= width:
+            lines[-1] += " " + word
+        else:
+            lines.append(word)
+    return lines
 
 
 def answer_lines(d: date, kind: str) -> list[str]:

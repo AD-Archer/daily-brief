@@ -13,13 +13,13 @@ export default function PreviewView({ editions, build, previewKey }: { editions:
   const [size, setSize] = useState<keyof typeof SIZES>("kindle");
   const [log, setLog] = useState(false);
   useEffect(() => {
-    if (editions.length && (!date || previewKey)) setDate(editions[0].date);
+    if (editions.length && (!date || previewKey)) setDate(editions[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editions, previewKey]);
   useEffect(() => {
     if (build.state?.running) setLog(true);
   }, [build.state?.running]);
-  const ed = editions.find((e) => e.date === date);
+  const ed = editions.find((e) => e.id === date);
   const [w, h] = SIZES[size];
 
   async function send() {
@@ -36,7 +36,7 @@ export default function PreviewView({ editions, build, previewKey }: { editions:
           {ed?.dek && <Text c="dimmed" mt={8} className="measure">{ed.dek}</Text>}
         </div>
         <Group gap="xs">
-          <Select w={150} size="sm" aria-label="Edition" value={date} onChange={setDate} data={editions.map((e) => e.date)} allowDeselect={false} />
+          <Select w={170} size="sm" aria-label="Edition" value={date} onChange={setDate} data={editions.map((e) => ({ value: e.id, label: e.version > 1 ? `${e.date} (${e.version})` : e.date }))} allowDeselect={false} />
           {date && <Button component="a" href={`/editions/${date}.epub`} variant="default" leftSection={<IconDownload size={15} />}>EPUB</Button>}
           <Button variant="default" leftSection={<IconMail size={15} />} disabled={!date} onClick={send}>Send to Kindle</Button>
         </Group>

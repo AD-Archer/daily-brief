@@ -5,7 +5,8 @@ This project is meant to be extended by AI. Most changes should be **config or p
 ## Architecture (src/daily_brief/)
 - `store.py`: all content and settings in SQLite, `data/paper.db` (stdlib sqlite3, WAL, `schema_migrations` table;
   add schema changes by appending to `MIGRATIONS`). Tables: documents (config YAML text with comments; pages and
-  itinerary JSON), sections (front matter JSON + brief), editions, state (generator/scheduler JSON), changesets +
+  itinerary JSON), sections (front matter JSON + brief), editions (keyed by id: the date for the day's first build,
+  `<date>-v<n>` for later ones; `Edition.version`/`.id`, `next_edition_version`), feed_items (the feed reader), state (generator/scheduler JSON), changesets +
   changes (history), section_runs (per build and section: health + reuse data), clippings, highlights. Write
   migrations with `IF NOT EXISTS` so they survive being reordered in a merge. `open_store(root)` is cached per project and runs the first-run import. Never write content files.
 - `backup.py`: first-run import of the old files (config.yaml, sections/, data/editions, data/state, replaying
@@ -17,9 +18,11 @@ This project is meant to be extended by AI. Most changes should be **config or p
   OpenAI function tools named `<server>__<tool>`. A server that fails is recorded in `hub.errors`, never fatal.
   Uses MCP Python SDK **2.x** (`streamable_http_client`, `input_schema`, `is_error`, `structured_content`).
 - `generators/`: zero-token sections in plain Python (`weather`, `phantom`, `sports`, `news`, `clippings`, `trip`,
-  `week`, `money_month`, `watch`, `events`, `puzzle` (bundled `words.txt`, `quotes.txt`), `comics`). A module defines
+  `week`, `money_month`, `watch`, `events`, `puzzle` (bundled `words.txt`, `quotes.txt`; cards of kind `puzzle`
+  print as a centred block), `comics`, `feeds`). A module defines
   NAME, DESCRIPTION, DEFAULT_OPTIONS and `async build(ctx) -> list[Card]`; ctx can call MCP tools directly
-  (`ctx.tool(...)`), fetch images and keep day-over-day state. User generators go in `<project>/generators/`.
+  (`ctx.tool(...)`), fetch images and keep day-over-day state. `ctx.edition` is the id of the edition being built (rebuilding it keeps the id; use it,
+  not the date, to remember what was printed) and `ctx.cfg` the full settings. User generators go in `<project>/generators/`.
   **Prefer a generator over an AI section whenever the data is structured.**
 - `charts.py`: Pillow line/bar/horizontal-bar charts for e-ink (greyscale JPEG, 600px, no meaning by colour). A
   generator saves one with `ctx.images.save(data)` (`img/chart-<hash>.jpg`) and puts it on a card's `image`.
@@ -36,9 +39,15 @@ This project is meant to be extended by AI. Most changes should be **config or p
 - Generators declare `OPTIONS_SCHEMA` (field types: text, number, bool, select, tags, list, places, teams, server,
   date) so the UI can render a form; keep it in sync with DEFAULT_OPTIONS when adding options.
 - `paper_mcp.py`: the newspaper's own MCP server (read_paper, list/get/update/create/delete_section, set_pages,
-  run_sections, get_itinerary, update_stay, scan_travel, list_history, restore_version, list_recipes, add_recipe…). Served at `/mcp/` by
+  run_sections, get_itinerary, update_stay, scan_travel, list_history, restore_version, list_recipes, add_recipe,
+  list_feeds, subscribe_feed, unsubscribe_feed, import_opml…). Served at `/mcp/` by
   `serve` and over stdio by `daily-brief mcp`. The in-app Ask chat (`/api/chat`) uses the same tools in-process,
   so add capabilities there once. Sync tools run in worker threads: use the thread-safe `on_change` hook.
+- `feeds.py`: the built-in RSS reader. Subscriptions are the `feeds` option of the section using the `feeds`
+  generator; items go to `feed_items` with the edition that printed them (`printed_in`), so nothing prints twice.
+  `pick` (utility model) chooses whole articles and summaries against the section's `interests`; `summarize` writes
+  summaries from the article text only. Builtin tools `feed_unread`/`feed_article`/`mark_feed_read`; paper MCP
+  `list_feeds`/`subscribe_feed`/`unsubscribe_feed`/`import_opml`.
 - `travel.py` + `itinerary.py`: weekly calendar scan → the itinerary document in the store (flights parsed exactly, other trips
   via the utility model). Stays are detected/confirmed/edited/dismissed; scans keep the reader's decisions. The
   weather generator prefers the reviewed itinerary over its own calendar guesses.
@@ -64,7 +73,7 @@ This project is meant to be extended by AI. Most changes should be **config or p
   using only real tools/generators. Validated before it reaches the UI.
 - `builtin_tools.py`: keyless tools (weather via Open-Meteo, RSS, `web_search` via DuckDuckGo's HTML page cached a
   day in data/cache/search, `fetch_page` readable text via trafilatura, `read_editions` past papers as a digest,
-  `get_itinerary` the reviewed stays). Server name `builtin`. Keep this tiny:
+  `get_itinerary` the reviewed stays, `feed_unread`/`feed_article`/`mark_feed_read` the feed reader). Server name `builtin`. Keep this tiny:
   anything needing an account belongs in an MCP server.
 - `agent.py`: plain tool-calling loop over any OpenAI-compatible `chat.completions` endpoint; `chat()` adds backup models.
 - `editor.py`: `Newsroom` runs one agent per section (in parallel), then a front-page pass
@@ -106,7 +115,9 @@ This project is meant to be extended by AI. Most changes should be **config or p
   Design tokens in `web/src/theme.ts`, rules in `web/DESIGN.md` (paper and ink, ruled: bordered regions, 2/4/6px radii and no pills, ruled lists; off-white desk, slate-blue accent, red only for errors
   and delete, highlighter yellow only for "needs your eyes"); Literata for headings/paper text, Figtree for UI. `npm run build` → `src/daily_brief/webui/dist` (gitignored).
 - `render.py` + `templates/`: Jinja → web HTML, EPUB (ebooklib), RSS, OPDS. All output is static in `output/`;
-  saved editions are JSON in the store's `editions` table. `render.section_view` decides how Card.status prints
+  saved editions are JSON in the store's `editions` table, and output files are named by edition id
+  (`2026-12-02.epub`, `2026-12-02-v2.epub`). Uncropped images (`img/full-`, `img/chart-`) get `.photo.full`: whole,
+  centred, full width on e-readers. `render.section_view` decides how Card.status prints
   (marks, the folded "Unchanged since yesterday" list); `pdf.py` renders `print.html`/`print.css` with WeasyPrint
   (`paper.pdf: letter|a5|off`); `cover.py` draws the cover in the bundled Literata (`fonts/`, OFL). Validate EPUB
   changes with `epubcheck`.

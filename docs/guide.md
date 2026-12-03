@@ -170,10 +170,15 @@ On the e-reader:
 
 | Output | Notes |
 |--------|-------|
-| `DATE.html` | The web edition (laptop and phone). |
-| `DATE.epub` | E-readers. Photos are greyscale JPEG; the reader's own font and size win. |
-| `DATE.cover.jpg` | The day's front page as a cover (also the OPDS thumbnail). Set in Literata, bundled in `src/daily_brief/fonts/` (SIL OFL). |
-| `DATE.pdf` | Printing. `paper.pdf: letter` (default, two columns), `a5`, or `off`. Running header with the paper's name and date, page numbers, a contents list with page numbers. |
+| `ID.html` | The web edition (laptop and phone). |
+| `ID.epub` | E-readers. Photos are greyscale JPEG; the reader's own font and size win. |
+| `ID.cover.jpg` | The day's front page as a cover (also the OPDS thumbnail). Set in Literata, bundled in `src/daily_brief/fonts/` (SIL OFL). |
+| `ID.pdf` | Printing. `paper.pdf: letter` (default, two columns), `a5`, or `off`. Running header with the paper's name and date, page numbers, a contents list with page numbers. |
+
+**Several editions a day.** Each full build is a new edition: the first of the day keeps the plain date
+(`2026-12-02.epub`), later ones are `2026-12-02-v2.epub`, `-v3`… with "Edition 2" on the masthead, the cover and in
+the OPDS catalog and feed. Re-running single sections (`build --only`, the Run button) updates the latest edition in
+place. `render --date 2026-12-02` re-renders that day's latest edition; `--date 2026-12-02-v1` a specific one.
 
 `paper.language` (default `en`) sets the EPUB's and PDF's language.
 
@@ -240,6 +245,7 @@ existing sections are never overwritten, so it is safe to run again). `--list` s
 | `week-in-review`    | The Week in Review | `days: [sun]` (page leads)    | agent (past editions, calendar)     |
 | `puzzle`            | Back Page          | every day                     | `puzzle` generator                  |
 | `comics`            | Back Page          | every day                     | `comics` generator                  |
+| `your-feeds`        | Your Reading       | every day                     | `feeds` generator + utility model   |
 
 Phantom (review queue over 30 days) and sports (games over .500) also print small greyscale charts.
 
@@ -251,7 +257,28 @@ the same, yesterday's cards are reprinted. `GET /api/health/sections?days=7` sho
 carries `status: new | updated | same` compared with the previous edition.
 
 AI sections can search the web without a key: the built-in `web_search` and `fetch_page` tools. `read_editions`
-gives them past papers and `get_itinerary` the reviewed travel plans.
+gives them past papers, `get_itinerary` the reviewed travel plans and `feed_unread` / `feed_article` your feeds.
+
+### Your feeds (a built-in RSS reader)
+
+The `feeds` generator is a small RSS reader inside the paper. Add it with `daily-brief add-recipes your-feeds`, or
+just ask the Ask chat to "subscribe to <feed URL>" (it adds the section when missing). Subscriptions are the
+section's `feeds` list (name + URL) in the Sections tab; `import_opml` (Ask chat / MCP) takes an OPML export from any
+reader, as text or a URL.
+
+Each build polls the feeds and looks only at items no edition has printed yet. The `utility` model reads them against
+`interests` (plain words: "self-hosting, e-ink; skip product launches") and picks `full_articles` to print whole (the
+extracted article text, not rewritten) and `summaries` to summarise in two or three sentences from the article; the
+newest of the rest are listed as `headlines`. The counts are filled: when the model picks fewer, the newest items
+make up the rest. Each subscription can also say what you care about from that feed (`about`, given to the model)
+and how it prints (`mode`): `auto` (the AI decides), `full` (always whole articles, first in line), `summary` or
+`headlines`. Everything printed is remembered in the store (`feed_items`), so the
+next edition, including a second one the same day, only has new items; rebuilding the same edition can reprint its
+own. With `ai_pick: false` (or no model) the newest items print in full and the feeds' own blurbs stand in for
+summaries.
+
+AI sections and the Ask chat can read the same items with the built-in `feed_unread`, `feed_article` and
+`mark_feed_read` tools; `list_feeds`, `subscribe_feed`, `unsubscribe_feed` and `import_opml` manage subscriptions.
 
 ### Read later and highlights
 

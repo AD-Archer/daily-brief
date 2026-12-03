@@ -2,7 +2,7 @@
 
   daily-brief build [--only work,world] [--send] [--fresh]
                                                      research + write + render today's edition
-  daily-brief render [--date YYYY-MM-DD]           re-render a saved edition (no AI calls)
+  daily-brief render [--date YYYY-MM-DD[-vN]]      re-render a saved edition (no AI calls)
   daily-brief tools                                connect to MCP servers and list their tools
   daily-brief serve [--port 8080]                  serve the paper + settings UI (/settings/)
   daily-brief send [--date YYYY-MM-DD]             email an edition's EPUB to your Kindle
@@ -182,7 +182,7 @@ def _stdio_mcp(config_path: Path) -> None:
 
     async def start_build(only):
         ed = await build_edition(load_config(config_path), only, log=lambda m: None)
-        return f"Built {ed.date}: {ed.headline}"
+        return f"Built {ed.id}: {ed.headline}"
 
     async def catalog():
         servers = load_config(config_path).get("mcp_servers") or {}

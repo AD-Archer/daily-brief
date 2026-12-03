@@ -7,17 +7,17 @@
   <atom:link href="{{ base }}/feed.xml" rel="self" type="application/rss+xml"/>
   {% for e in editions %}
   <item>
-    <title>{{ e.date }}: {{ e.headline }}</title>
-    <link>{{ base }}/editions/{{ e.date }}.html</link>
+    <title>{{ e.date }}{% if e.version > 1 %} (Edition {{ e.version }}){% endif %}: {{ e.headline }}</title>
+    <link>{{ base }}/editions/{{ e.id }}.html</link>
     {#- The guid keeps the project's old name (kindle-update) so feed readers don't repeat every edition. #}
-    <guid isPermaLink="false">kindle-update-{{ e.date }}</guid>
+    <guid isPermaLink="false">kindle-update-{{ e.id }}</guid>
     <pubDate>{{ e.rfc822 }}</pubDate>
     <description>{{ e.dek }}</description>
     <content:encoded>{{ e.html }}</content:encoded>
-    <enclosure url="{{ base }}/editions/{{ e.date }}.epub" length="{{ e.epub_size }}" type="application/epub+zip"/>
+    <enclosure url="{{ base }}/editions/{{ e.id }}.epub" length="{{ e.epub_size }}" type="application/epub+zip"/>
     {%- if e.has_pdf %}
     {#- RSS allows one <enclosure>; the PDF rides along as an Atom enclosure link, which most readers list too. #}
-    <atom:link rel="enclosure" href="{{ base }}/editions/{{ e.date }}.pdf" length="{{ e.pdf_size }}" type="application/pdf"/>
+    <atom:link rel="enclosure" href="{{ base }}/editions/{{ e.id }}.pdf" length="{{ e.pdf_size }}" type="application/pdf"/>
     {%- endif %}
   </item>
   {% endfor %}

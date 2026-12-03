@@ -52,6 +52,9 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const [designer, setDesigner] = useState<null | "new" | "edit">(null);
   const [pageDialog, setPageDialog] = useState<PaperPage | "new" | null>(null);
+  // Drag to reorder in the folio: the section being dragged, and where it would land (page + index in that page).
+  const [drag, setDrag] = useState<string | null>(null);
+  const [drop, setDrop] = useState<{ page: string; index: number } | null>(null);
   const [renaming, setRenaming] = useState<Section | null>(null);
   const [health, setHealth] = useState<Record<string, HealthReport["sections"][number]>>({});
   useEffect(() => {
@@ -150,6 +153,54 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
     await api(`/sections/${slug}`, { method: "PUT", body: { meta: { ...s.meta, title }, prompt: s.prompt, options: s.options, rename_from: s.slug } });
     await load(slug);
   }
+  const slugsOn = (pageId: string) => sections.filter((s) => pageOf(s) === pageId).map((s) => s.slug);
+  /** Put a section on `page` at `index` (counted before it is taken out), saved as one change. */
+  async function arrange(slug: string, page: string, index: number) {
+    const s = sections.find((x) => x.slug === slug);
+    const from = s && pageOf(s);
+    if (!s || !from) return;
+    const target = slugsOn(page);
+    const old = target.indexOf(slug);
+    if (old !== -1) {
+      target.splice(old, 1);
+      if (old < index) index--;
+      if (old === index) return; // dropped where it already is
+    }
+    target.splice(Math.max(0, Math.min(index, target.length)), 0, slug);
+    const pages: Record<string, string[]> = { [page]: target };
+    if (from !== page) pages[from] = slugsOn(from).filter((x) => x !== slug);
+    try {
+      const r = await api<{ sections: Section[] }>("/sections/arrange", { method: "POST", body: { pages } });
+      setSections(r.sections);
+      // Keep the open section's edits, but take its new place so autosave doesn't move it back.
+      setForm((f) => {
+        const n = f?.original ? r.sections.find((x) => x.slug === f.original) : undefined;
+        return f && n ? { ...f, meta: { ...f.meta, page: n.meta.page, order: n.meta.order } } : f;
+      });
+    } catch (e) {
+      notifications.show({ color: "proof", title: "Not moved", message: String(e) });
+    }
+  }
+  function endDrag() {
+    setDrag(null);
+    setDrop(null);
+  }
+  function dropHere(e: React.DragEvent) {
+    e.preventDefault();
+    e.stopPropagation(); // a row's drop must not bubble to its page group and save twice
+    if (drag && drop) void arrange(drag, drop.page, drop.index);
+    endDrag();
+  }
+  function overRow(e: React.DragEvent, page: string, i: number) {
+    if (!drag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    const r = e.currentTarget.getBoundingClientRect();
+    const index = e.clientY < r.top + r.height / 2 ? i : i + 1;
+    if (drop?.page !== page || drop.index !== index) setDrop({ page, index });
+  }
+
   async function movePage(p: PaperPage, d: number) {
     const i = shared.pages.findIndex((x) => x.id === p.id);
     const j = i + d;
@@ -193,7 +244,7 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
     }
   }
 
-  const latest = editions[0]?.date;
+  const latest = editions[0]?.id;
   const anchor = slugify(form?.meta.title || "");
   const gen = shared.generators.find((g) => g.name === form?.meta.generator);
   const running = !!build.state?.running;
@@ -249,7 +300,14 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
           {shared.pages.map((p, pi) => {
             const inPage = sections.filter((s) => pageOf(s) === p.id);
             return (
-            <section key={p.id} className="folio-group" aria-label={p.title}>
+            <section key={p.id} className="folio-group" aria-label={p.title}
+                     data-drop={drag && drop?.page === p.id && drop.index >= inPage.length ? "end" : undefined}
+                     onDragOver={(e) => {
+                       if (!drag) return;
+                       e.preventDefault();
+                       if (drop?.page !== p.id || drop.index !== inPage.length) setDrop({ page: p.id, index: inPage.length });
+                     }}
+                     onDrop={dropHere}>
               <div className="folio-head">
                 <Text className="folio-page" truncate>{p.title}</Text>
                 {p.model && <Tooltip label={`AI sections here use ${p.model}`}><span className="folio-kind">Own model</span></Tooltip>}
@@ -269,8 +327,18 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
                 </Menu>
               </div>
               <div>
-                {inPage.map((s) => (
-                  <div key={s.slug} className="folio-row">
+                {inPage.map((s, i) => (
+                  <div key={s.slug} className="folio-row" draggable
+                       data-dragging={drag === s.slug || undefined}
+                       data-drop={drag && drop?.page === p.id && drop.index === i && drag !== s.slug ? "before" : undefined}
+                       onDragStart={(e) => {
+                         e.dataTransfer.setData("text/plain", s.slug);
+                         e.dataTransfer.effectAllowed = "move";
+                         setDrag(s.slug);
+                       }}
+                       onDragOver={(e) => overRow(e, p.id, i)}
+                       onDrop={dropHere}
+                       onDragEnd={endDrag}>
                     <NavLink
                       className="folio-item"
                       active={form?.original === s.slug}
@@ -288,6 +356,8 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
                         <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setRenaming(s)}>Rename</Menu.Item>
                         <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplicate(s)}>Duplicate</Menu.Item>
                         <Menu.Item leftSection={<IconHistory size={14} />} onClick={() => openHistory(`sections/${s.slug}.md`)}>History</Menu.Item>
+                        <Menu.Item leftSection={<IconArrowUp size={14} />} disabled={i === 0} onClick={() => arrange(s.slug, p.id, i - 1)}>Move up</Menu.Item>
+                        <Menu.Item leftSection={<IconArrowDown size={14} />} disabled={i === inPage.length - 1} onClick={() => arrange(s.slug, p.id, i + 2)}>Move down</Menu.Item>
                         <Menu.Label>Move to</Menu.Label>
                         {shared.pages.filter((x) => x.id !== pageOf(s)).map((x) => (
                           <Menu.Item key={x.id} leftSection={<IconArrowsMove size={14} />} onClick={() => patch(s, { page: x.id })}>{x.title}</Menu.Item>
@@ -307,6 +377,7 @@ export default function PaperView({ build, shared, previewKey, editions, proof, 
                   <NavLink className="folio-item needs-review" active variant="subtle" label={form.meta.title || "New section"}
                            rightSection={<span className="folio-kind">Not saved yet</span>} />
                 )}
+                <div className="folio-drop-end" aria-hidden />
               </div>
             </section>
             );

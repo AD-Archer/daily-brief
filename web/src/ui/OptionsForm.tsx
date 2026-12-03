@@ -79,7 +79,7 @@ function Field({ spec, value, onChange, servers, def, bare }: {
 }) {
   const label = bare ? undefined : spec.label;
   const description = bare ? undefined : spec.help;
-  const placeholder = def === undefined || def === null || typeof def === "object" ? undefined : `Default: ${def}`;
+  const placeholder = def === undefined || def === null || def === "" || typeof def === "object" ? undefined : `Default: ${def}`;
   switch (spec.type) {
     case "bool":
       return <Switch label={spec.label} description={description}
@@ -151,7 +151,14 @@ function Places({ label, help, value, onChange }: {
 function ListField({ spec, value, onChange, servers }: {
   spec: FieldSpec; value: Config[]; onChange: (v: unknown) => void; servers: string[];
 }) {
-  const fields = spec.fields ?? [];
+  const fields = (spec.fields ?? []).filter((f) => f.line !== 2);
+  const second = (spec.fields ?? []).filter((f) => f.line === 2);
+  const cell = (f: FieldSpec, row: Config, i: number) => (
+    <div key={f.key} style={{ flex: f.wide ? 3 : f.type === "number" ? "0 0 96px" : 1, minWidth: 0 }}>
+      <Text size="xs" c="dimmed" mb={2}>{f.label}</Text>
+      <Field bare spec={f} value={row[f.key]} servers={servers} onChange={(v) => update(i, { ...row, [f.key]: v })} />
+    </div>
+  );
   const update = (i: number, row: Config) => onChange(value.map((r, j) => (j === i ? row : r)));
   const move = (i: number, d: number) => {
     const j = i + d;
@@ -166,18 +173,16 @@ function ListField({ spec, value, onChange, servers }: {
         {value.map((row, i) => (
           <div key={i} className="list-row">
             <Group gap="xs" align="flex-end" wrap="nowrap">
-              {fields.map((f) => (
-                <div key={f.key} style={{ flex: f.wide ? 3 : f.type === "number" ? "0 0 96px" : 1, minWidth: 0 }}>
-                  <Text size="xs" c="dimmed" mb={2}>{f.label}</Text>
-                  <Field bare spec={f} value={row[f.key]} servers={servers} onChange={(v) => update(i, { ...row, [f.key]: v })} />
-                </div>
-              ))}
+              {fields.map((f) => cell(f, row, i))}
               <Group gap={0} wrap="nowrap">
                 <ActionIcon variant="subtle" color="pencil" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><IconArrowUp size={15} /></ActionIcon>
                 <ActionIcon variant="subtle" color="pencil" aria-label="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)}><IconArrowDown size={15} /></ActionIcon>
                 <ActionIcon variant="subtle" color="proof" aria-label="Remove" onClick={() => onChange(value.filter((_, j) => j !== i))}><IconTrash size={15} /></ActionIcon>
               </Group>
             </Group>
+            {second.length > 0 && (
+              <Group gap="xs" align="flex-end" wrap="nowrap" mt={6} pr={84}>{second.map((f) => cell(f, row, i))}</Group>
+            )}
           </div>
         ))}
         <Button variant="default" size="sm" w="fit-content" leftSection={<IconPlus size={14} />} onClick={() => onChange([...value, {}])}>

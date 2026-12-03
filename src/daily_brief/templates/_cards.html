@@ -5,7 +5,7 @@
 
 {% macro photo(c, caption=None) -%}
 {%- set cap = caption if caption is not none else c.image_caption -%}
-<div class="photo"><img src="{{ c.image }}" alt="{{ (c.image_caption or c.title) | plain }}"/>
+<div class="photo{% if c.image.startswith('img/full-') or c.image.startswith('img/chart-') %} full{% endif %}"><img src="{{ c.image }}" alt="{{ (c.image_caption or c.title) | plain }}"/>
   {%- if cap %}<p class="caption">{{ cap | plain }}</p>{% endif %}</div>
 {%- endmacro %}
 
@@ -75,7 +75,7 @@
 {% macro masthead(ed, date_long, home=None) -%}
 <header class="masthead">
   <p class="nameplate">{% if home %}<a href="{{ home }}">{{ ed.title }}</a>{% else %}{{ ed.title }}{% endif %}</p>
-  <p class="dateline"><span>{{ date_long }}</span>{% if owner %} <span class="for">Edition for {{ owner }}</span>{% endif %}</p>
+  <p class="dateline"><span>{{ date_long }}</span>{% if ed.version and ed.version > 1 %} <span class="version">Edition {{ ed.version }}</span>{% endif %}{% if owner %} <span class="for">Edition for {{ owner }}</span>{% endif %}</p>
 </header>
 {%- endmacro %}
 

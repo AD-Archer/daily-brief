@@ -334,11 +334,11 @@ def default_jobs(m: JobManager) -> list[JobSpec]:
     async def build(run: LiveRun) -> dict[str, Any]:
         ed = await build_edition(run.cfg, None, bool(run.params.get("send")), log=run.log,
                                  fresh=bool(run.params.get("fresh")))
-        return {"date": ed.date, "headline": ed.headline}
+        return {"date": ed.id, "headline": ed.headline}
 
     async def sections(run: LiveRun) -> dict[str, Any]:
         ed = await build_edition(run.cfg, run.params["only"], False, log=run.log, fresh=bool(run.params.get("fresh")))
-        return {"date": ed.date, "headline": ed.headline, "only": run.params["only"]}
+        return {"date": ed.id, "headline": ed.headline, "only": run.params["only"]}
 
     async def send(run: LiveRun) -> dict[str, Any]:
         date = await asyncio.to_thread(send_latest, run.cfg, run.params.get("date") or None)

@@ -1,7 +1,7 @@
 """Read-later: articles you sent from your phone (POST /api/clippings), printed in full. No LLM.
 
 Each clipping was fetched when you sent it (title, readable text, photo). An edition prints the oldest pending ones
-and marks them delivered; rebuilding the same day prints the same ones again.
+and marks them delivered; rebuilding that edition prints the same ones again, a later version takes the next ones.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def clipping_card(c: dict[str, Any], section: str, max_words: int, photos: bool)
 
 async def build(ctx: GeneratorContext) -> list[Card]:
     store = ctx.state.store
-    date = ctx.now.strftime("%Y-%m-%d")
+    date = getattr(ctx, "edition", "") or ctx.now.strftime("%Y-%m-%d")  # delivered_on holds the edition id
     clips = store.clippings_for_edition(date, int(ctx.options.get("max_per_edition", 3)))
     for c in clips:  # couldn't be read when it was sent (site down, timeout): try once more
         if not c.get("text") and getattr(ctx, "project_root", None):

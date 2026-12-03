@@ -63,6 +63,14 @@ h1, h2, h3, h4 { page-break-after: avoid; break-after: avoid; page-break-inside:
 .photo { margin: .4em 0 .8em; text-align: center; }
 .photo img { max-width: 100%; max-height: 16em; width: auto; height: auto; }
 .caption { font-size: .8em; font-style: italic; color: #333; margin: .2em 0 0; text-align: left; }
+/* Comic strips and charts: the whole image at the full width of the screen, centred with their caption */
+.photo.full img { width: 100%; max-height: none; }
+.photo.full .caption { text-align: center; }
+
+/* Puzzles: a centred box, the puzzle lines without bullets and letter-spaced so blanks are easy to fill in */
+.card.puzzle { text-align: center; }
+.card.puzzle .items { list-style: none; padding-left: 0; margin: .6em 0 .3em; letter-spacing: .12em; }
+.card.puzzle li { margin: 0 0 .45em; }
 
 /* Tables (the week ahead) */
 .table { margin: .3em 0 .5em; }

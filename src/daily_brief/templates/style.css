@@ -209,8 +209,21 @@ p, li { text-wrap: pretty; }
 .photo { margin: 4px 0 14px; }
 .photo img { display: block; width: 100%; height: auto; max-height: 24rem; object-fit: cover; background: var(--tint); }
 /* Comic strips and charts are never cropped: show the whole image. */
-.photo img[src*="/full-"], .photo img[src*="/chart-"] { max-height: none; object-fit: contain; }
+.photo.full img, .photo img[src*="/full-"], .photo img[src*="/chart-"] {
+  width: auto; max-width: 100%; max-height: none; object-fit: contain; margin: 0 auto; }
+.photo.full { text-align: center; }
 .caption { margin: 6px 0 0; font-size: .82rem; line-height: 1.4; color: var(--muted); }
+.photo.full .caption { max-width: 34rem; margin-left: auto; margin-right: auto; }
+
+/* Puzzles: a centred box, the puzzle lines without bullets and letter-spaced. */
+.card.puzzle { text-align: center; }
+.card.puzzle .items { list-style: none; padding-left: 0; margin: 12px 0 4px; letter-spacing: .12em;
+  font-variant-numeric: tabular-nums; }
+.card.puzzle .items li { margin: 0 0 6px; padding: 0; }
+.card.puzzle .items li::before { content: none; }
+
+/* Long unbroken strings (URLs, tokens in code) wrap instead of pushing the page sideways on a phone. */
+.card .body, .card .items, .card .source { overflow-wrap: anywhere; }
 @media (prefers-color-scheme: dark) { .photo img { filter: brightness(.88) contrast(1.05); } }
 
 /* Tables (the week ahead): numbers line up, and a narrow screen scrolls the table, not the page. */
